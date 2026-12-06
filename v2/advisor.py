@@ -5,10 +5,9 @@ What is (and is not) "ML" here - see METHOD below, it is shown to the user in th
 import difflib, os, re
 import numpy as np
 import pandas as pd
-import engine as E, stats, intel
+import config, engine as E, stats, intel
 
-PROVEN_IPL = 15          # IPL matches in 2024-26 to count as "proven"
-RELEASED = "data/released_2027.csv"
+PROVEN_IPL = 15          # overwritten from config rules.proven_matches at start-up
 W_FIT = dict(need=.30, quality=.20, style=.12, continuity=.10, afford=.10, slot=.12, intel=.06)
 
 METHOD = {
@@ -60,6 +59,7 @@ def compute_profiles(S, pool_rows, squad_rows):
 def load_released(pool_rows):
     """pool player name -> team that released him (data/released_2027.csv, fallback: pool's 2026 IPL team)."""
     rel, names = {}, {_n(p["name"]): p["name"] for p in pool_rows}
+    RELEASED = config.get()['path']['released']
     if os.path.exists(RELEASED):
         for r in pd.read_csv(RELEASED).fillna("").itertuples():
             k = _n(r.name); hit = names.get(k)
@@ -172,7 +172,11 @@ def team_fit(W, p, code):
     tilt = 0.7 + 0.6 * fit / 100
     scarce = 1.08 if better_count(W, p) <= 2 else 1.0
     val = fv * tilt * W.heat * getattr(W, 'scale', 1.0) * scarce * vmult
-    if t["squad"] < E.MAX_SQUAD - 1: val = min(val, 0.5 * t["purse"])
+    # how much of the purse will they risk on ONE player? normally half; more if the role is desperate or a captain is wanted
+    frac = 0.5
+    if nd["score"] >= 0.7: frac = 0.65
+    if iv["cap"]["open"] and iv["cap"]["material"] >= 0.45 and p["role"] in ("BAT", "WK", "AR"): frac = max(frac, 0.75)
+    if t["squad"] < E.MAX_SQUAD - 1: val = min(val, frac * t["purse"])
     ceiling = E.r5(min(max(val, p["base"]), cap)) if can else 0
     return dict(team=code, can=can, fit=fit, comp=comp, iv=iv, need=nd, sim=sim, twin=twin, ceiling=ceiling, cap=cap, fair=E.r5(fv),
                 label="Strong fit" if fit >= 65 else "Good fit" if fit >= 50 else "Depth option" if fit >= 35 else "Weak fit")
@@ -196,11 +200,47 @@ def predict(W, p):
     return dict(buyer=top["team"], hammer=hammer, live=live, share={k: v / tot for k, v in wts.items()}, unsold_risk=False)
 
 
-def bid_plan(W, p, me):
+def bid_plan(W, p, me, priority=()):
     f = all_fits(W, p)[me]
     if not f["can"]: return None
     target = f["ceiling"]
-    return dict(open=E.r5(max(p["base"], target * 0.5)), target=target, walk=E.r5(min(f["cap"], target * 1.15)), cap=f["cap"], fit=f)
+    rb = next((r for r in budget_plan(W, me, priority)["rows"] if r["role"] == p["role"]), None)
+    return dict(open=E.r5(max(p["base"], target * 0.5)), target=target, walk=E.r5(min(f["cap"], target * 1.15)), cap=f["cap"], fit=f,
+                role_budget=rb["per_player"] if rb and rb["slots"] else None, role_budget_total=rb["budget"] if rb else None)
+
+
+def budget_plan(W, code, priority=()):
+    """Role-aware split of the purse, instead of purse / slots.
+    1. every slot you still intend to fill costs at least the minimum base (the floor);
+    2. the rest ('free money') is shared by role in proportion to  slots x price-of-a-good-player x urgency,
+       where urgency = how badly the squad needs that role (0..1+) and priority roles you tick get x1.6;
+    3. a captain hunt (captaincy 'open') adds x1.15 to the batting-side roles.
+    Slots by role = shortfall to the role target, scaled down if you will not reach it; leftover slots are 'depth'."""
+    t = W.teams[code]; size = max(E.TARGET_SIZE, t["squad"], E.MIN_SQUAD)
+    adds = max(0, size - t["squad"]); floor = E.MIN_BASE * adds; free = max(0, t["purse"] - floor)
+    short = {r: max(0, E.role_target(r) - need_detail(W, code, r)["have"]) for r in E.ROLES}
+    tot = sum(short.values()); slots = dict(short)
+    if tot > adds:                                              # cannot fill every gap: keep the neediest gaps (largest-remainder scaling)
+        raw = {r: short[r] * adds / tot for r in E.ROLES}; slots = {r: int(raw[r]) for r in E.ROLES}
+        for r in sorted(E.ROLES, key=lambda r: raw[r] - slots[r], reverse=True)[:adds - sum(slots.values())]: slots[r] += 1
+    flex = max(0, adds - sum(slots.values()))
+    capopen = str(intel.data()["caps"].get(code, {}).get("status", "")).lower() == "open"
+    rows, wts = [], {}
+    for r in E.ROLES:
+        nd = need_detail(W, code, r)
+        pool = sorted([x for x in W.pool if x["status"] == "pending" and x["role"] == r and E.can_take(t, x)], key=lambda x: -x["rating"])
+        top = pool[:max(1, slots[r])]
+        unit = float(np.mean([E.fair_value(x) for x in top])) if top else E.MIN_BASE
+        mult = (1 + nd["score"]) * (1.6 if r in priority else 1.0) * (1.15 if capopen and r in ("BAT", "WK", "AR") else 1.0)
+        wts[r] = slots[r] * unit * mult
+        rows.append(dict(role=r, have=nd["have"], target=nd["target"], slots=slots[r], urgency=nd["score"], priority=r in priority, unit=unit))
+    wts["_flex"] = flex * E.MIN_BASE * 2.5
+    W_sum = sum(wts.values()) or 1
+    for row in rows:
+        row["budget"] = int(round(row["slots"] * E.MIN_BASE + free * wts[row["role"]] / W_sum))
+        row["per_player"] = int(round(row["budget"] / row["slots"])) if row["slots"] else 0
+    flex_b = int(round(flex * E.MIN_BASE + free * wts["_flex"] / W_sum))
+    return dict(rows=rows, flex=flex, flex_budget=flex_b, free=free, floor=floor, adds=adds, must=max(0, E.MIN_SQUAD - t["squad"]), capopen=capopen, size=size)
 
 
 # ---------------------------------------------------------------- explanations

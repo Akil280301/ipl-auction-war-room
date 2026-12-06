@@ -2,11 +2,13 @@ import os
 os.chdir(os.path.dirname(os.path.abspath(__file__)))   # run from the app's own folder (needed when hosted from a subfolder)
 import html, time
 import pandas as pd, streamlit as st
+import config
+CFG = config.boot()
 import db, engine as E, stats, advisor as A, intel as I, photos, ui
 try: import sync
 except ImportError: sync = None
 
-st.set_page_config(page_title="IPL 2027 Auction War Room", page_icon="🏏", layout="wide", initial_sidebar_state="expanded")
+st.set_page_config(page_title=f"{CFG['name']} War Room", page_icon="🏏", layout="wide", initial_sidebar_state="expanded")
 db.init()
 
 # ------------------------------------------------------------------ cached heavy work (this is what makes it fast)
@@ -36,7 +38,7 @@ ss = st.session_state
 with st.sidebar:
     st.markdown("### 🏏 War Room")
     me = st.selectbox("My franchise", list(teams), format_func=lambda c: f"{c} · {ui.THEME[c][3]}", key="me")
-    strict = st.checkbox("Enforce squad-minimum reserve", True, help="Blocks a bid if the purse left couldn't fill the squad to 18 at ₹30 L each.")
+    strict = st.checkbox("Enforce squad-minimum reserve", True, help="Blocks a bid if the purse left couldn't fill the squad to the minimum at the minimum base price each.")
     use_photos = st.checkbox("Show player photos (Wikimedia)", True, help="Looked up once per player, cached in data/player_images.csv. Paste your own URLs there to override.")
     st.divider()
     n_pool = len(W.pool); n_match = sum(1 for p in W.pool if p["has_stats"]); n_sq = sum(len(v) for v in W.squad.values()); n_sqm = sum(1 for v in W.squad.values() for r in v if r["has_stats"])
@@ -44,8 +46,9 @@ with st.sidebar:
     st.caption(f"🔥 Market heat: **{W.heat:.2f}×** model value ({len(W.sales)} sales)")
     scale = st.slider("Price level (× model value)", 0.5, 1.5, 1.0, 0.05, key="scale",
                       help="Calibrate to your room: <1 if bids run cheaper than the model, >1 if hotter. Market heat then adapts further as you record sales.")
-    tsize = st.slider("Squad size I expect to finish at", 18, 25, 22, 1, key="tsize",
-                      help="Teams may stop anywhere from 18 to 25. Role targets scale to this; once a team reaches it, its need drops to 35%.")
+    tsize = st.slider("Squad size I expect to finish at", E.MIN_SQUAD, E.MAX_SQUAD, max(E.MIN_SQUAD, min(E.MAX_SQUAD, E.BASE_SIZE)), 1, key="tsize",
+                      help="Teams may stop anywhere between the minimum and maximum squad size. Role targets scale to this; once a team reaches it, its need drops to 35%.")
+    st.multiselect("Priority roles for my team", E.ROLES, key="prio", help="Roles you will pay up for (e.g. WK if you badly need a keeper-captain). They get a bigger share of your free purse in the budget plan.")
     up = st.file_uploader("Load player pool (CSV)", type="csv", help="columns: name,country,role,base_cr,set[,rating]")
     if up: st.success(f"Added {db.load_players(pd.read_csv(up))} players"); st.rerun()
     if sync and st.button("Try loading pool from iplt20.com"):
@@ -56,12 +59,15 @@ with st.sidebar:
 # ------------------------------------------------------------------ theme + header
 st.markdown(ui.css(me), unsafe_allow_html=True)
 t_me = teams[me]
+prio = ss.get("prio", [])
+bp = A.budget_plan(W, me, tuple(prio))
+bp_top = max([r for r in bp["rows"] if r["slots"]] or bp["rows"], key=lambda r: r["budget"])
 spent_me = sum(s["price"] for s in W.sales if s["team"] == me)
-st.markdown(f'<div class="brand"><div><h1>IPL 2027 · Auction War Room</h1><small>Mini-auction · 16 Dec 2026 · ITC Grand Goa · no RTM</small></div>'
+st.markdown(f'<div class="brand"><div><h1>{html.escape(CFG["name"])} · War Room</h1><small>{html.escape(CFG["date"])} · {html.escape(CFG["venue"])} · {"RTM on" if CFG["rtm"] else "no RTM"} · squad {E.MIN_SQUAD}-{E.MAX_SQUAD} · max {E.MAX_OVERSEAS} overseas</small></div>'
             f'<div><span class="pill">{me} · {ui.THEME[me][3]}</span></div></div>', unsafe_allow_html=True)
-st.markdown('<div class="kpis">' + ui.kpi("Purse left", E.cr(t_me["purse"])) + ui.kpi("Squad", f'{t_me["squad"]} <small style="font-size:.7rem;color:#9aa4b2">{"must add " + str(18 - t_me["squad"]) + " to reach 18" if t_me["squad"] < 18 else "18 met · room for " + str(25 - t_me["squad"]) + " more"}</small>')
-            + ui.kpi("Overseas", f'{t_me["overseas"]}/8') + ui.kpi("Spent this auction", E.cr(spent_me))
-            + ui.kpi("Per slot to your target", E.cr(t_me["purse"] / max(1, E.TARGET_SIZE - t_me["squad"]))) + '</div>', unsafe_allow_html=True)
+st.markdown('<div class="kpis">' + ui.kpi("Purse left", E.cr(t_me["purse"])) + ui.kpi("Squad", f'{t_me["squad"]} <small style="font-size:.7rem;color:#9aa4b2">{"must add " + str(E.MIN_SQUAD - t_me["squad"]) + f" to reach {E.MIN_SQUAD}" if t_me["squad"] < E.MIN_SQUAD else f"{E.MIN_SQUAD} met · room for " + str(E.MAX_SQUAD - t_me["squad"]) + " more"}</small>')
+            + ui.kpi("Overseas", f'{t_me["overseas"]}/{E.MAX_OVERSEAS}') + ui.kpi("Spent this auction", E.cr(spent_me))
+            + ui.kpi("Top role budget", f'{bp_top["role"]} · {E.cr(bp_top["per_player"])}' + ' <small style="font-size:.7rem;color:#9aa4b2">per player</small>') + '</div>', unsafe_allow_html=True)
 
 fxd = ss.get("fx")
 if fxd:
@@ -109,7 +115,7 @@ if page == PAGES[0]:
             for col, i in zip(dc, deck):
                 x = W.pool_by_id[i]; col.button(f"{x['name']}\n{x['role']} · {money(x['base'])}", key=f"deck{i}", on_click=go, args=(i,), width="stretch")
         p = W.pool_by_id[pid]
-        rc = A.release_context(W, p); pred = A.predict(W, p); fits = A.all_fits(W, p); plan = A.bid_plan(W, p, me)
+        rc = A.release_context(W, p); pred = A.predict(W, p); fits = A.all_fits(W, p); plan = A.bid_plan(W, p, me, tuple(prio))
         chips = ui.chip(p["role"], "team") + ui.chip("Overseas" if p["overseas"] else "Indian") + ui.chip(p["cu"] or "") + ui.chip(f"Age {p['age']}") + ui.chip(f"Set {p['set_name']}")
         if rc: chips += ui.chip(f"Released by {rc['team']}", "warn")
         if p["inj"] in ("Medium", "High"): chips += ui.chip(f"Fitness: {p['inj']}", "bad")
@@ -129,7 +135,10 @@ if page == PAGES[0]:
                 f = plan["fit"]
                 body = (f'<div class="row3"><div><div class="lbl">Open</div><div class="big">{money(plan["open"])}</div></div><div><div class="lbl">Target</div><div class="big">{money(plan["target"])}</div></div>'
                         f'<div><div class="lbl">Walk away</div><div class="big">{money(plan["walk"])}</div></div></div><div style="margin-top:.7rem" class="lbl">Fit for {me}: {f["fit"]:.0f}/100 · {f["label"]}</div>{ui.bar(f["fit"])}'
-                        f'<div class="lbl">Role need {f["need"]["score"]:.0%} ({f["need"]["have"]} {p["role"]} vs target {f["need"]["target"]}) · hard cap {money(plan["cap"])}</div>')
+                        f'<div class="lbl">Role need {f["need"]["score"]:.0%} ({f["need"]["have"]} {p["role"]} vs target {f["need"]["target"]}) · hard cap {money(plan["cap"])}</div>'
+                        + (f'<div class="lbl" style="margin-top:.3rem">{p["role"]} budget: {money(plan["role_budget"])} per player ({money(plan["role_budget_total"])} total for the role)</div>'
+                           + (f'<div class="chip warn">Target is above your {p["role"]} budget - paying up starves other roles</div>' if plan["target"] > 1.5 * plan["role_budget"] else "") if plan["role_budget"] else
+                           f'<div class="lbl" style="margin-top:.3rem">You are not planning to add more {p["role"]}s - he would be a surplus buy</div>'))
             st.markdown(ui.card(f"Advice for {me}", body), unsafe_allow_html=True)
         with c2:
             if pred["buyer"]:
@@ -160,7 +169,7 @@ if page == PAGES[0]:
         rows = []
         for f in sorted(fits.values(), key=lambda f: -f["fit"]):
             t = teams[f["team"]]; nd = f["need"]
-            rows.append({"Team": f["team"], "Purse": money(t["purse"]), "To 18": max(0, E.MIN_SQUAD - t["squad"]), "Room to 25": E.MAX_SQUAD - t["squad"], "Ovs slots": E.MAX_OVERSEAS - t["overseas"],
+            rows.append({"Team": f["team"], "Purse": money(t["purse"]), f"To {E.MIN_SQUAD}": max(0, E.MIN_SQUAD - t["squad"]), f"Room to {E.MAX_SQUAD}": E.MAX_SQUAD - t["squad"], "Ovs slots": E.MAX_OVERSEAS - t["overseas"],
                          f"{p['role']} have/target": f'{nd["have"]}/{nd["target"]}', "Role need": nd["score"] * 100, "Fit": f["fit"], "Max legal bid": money(f["cap"]) if f["can"] else "—",
                          "Likely ceiling": money(f["ceiling"]) if f["can"] else "out", "Contention": pred["share"].get(f["team"], 0) * 100,
                          "Why they'd bid": A.explain(W, p, f["team"])[0][0] if f["can"] else "cannot take"})
@@ -184,12 +193,12 @@ if page == PAGES[0]:
             body = ""
             for c in [me] + [r["team"] for r in stp["rivals"][:4] if r["team"] != me]:
                 cl = fits[c]["iv"]["coach"]
-                if cl: body += f'<div class="lbl">{c}</div>' + "".join(f'<div style="font-size:.85rem">• {html.escape(t)}</div>' for _, t in cl[:2])
+                if cl: body += f'<div class="lbl">{c}</div>' + "".join(f'<div style="font-size:.85rem">{"🎯" if k == "direct" else "📈" if k == "pattern" else "•"} {html.escape(t)}</div>' for _, t, k in cl[:2])
             for c in ([me] + [r["team"] for r in stp["rivals"][:4]]):
                 for t in (fits[c]["iv"]["venue"], fits[c]["iv"]["variety"]):
                     if t and c == me: body += f'<div style="font-size:.85rem;color:#9aa4b2">• {html.escape(t)}</div>'
             if not body: body = '<div class="sub">No coach or ground link stands out for the top contenders.</div>'
-            body += '<div class="lbl" style="margin-top:.5rem">Bowling speed is not in open data - add known links to data/coach_links.csv</div>'
+            body += '<div class="lbl" style="margin-top:.5rem">🎯 coached him before · 📈 has improved similar players (sourced, see data/coach_history.csv) · • playing background only. Bowling speed is not in open data.</div>'
             st.markdown(ui.card("🎓 Coaches, links & ground", body), unsafe_allow_html=True)
         g3, g4 = st.columns(2)
         with g3:
@@ -211,7 +220,7 @@ if page == PAGES[0]:
             chk = []
             if p["inj"] in ("Medium", "High") or p["ashes"] in ("Medium", "High"): chk.append("Availability risk - confirm before paying a premium.")
             if pred["unsold_risk"] if "unsold_risk" in pred else False: chk.append("Could go UNSOLD - he may return in the accelerated round at base.")
-            if p["overseas"]: chk.append(f'Overseas fee cap {money(E.OVERSEAS_CAP)}; you have {E.MAX_OVERSEAS - teams[me]["overseas"]} overseas slot(s) left.')
+            if p["overseas"]: chk.append((f'Overseas fee cap {money(E.OVERSEAS_CAP)}; ' if E.OVERSEAS_CAP else '') + f'you have {E.MAX_OVERSEAS - teams[me]["overseas"]} overseas slot(s) left.')
             if rc and rc["proven"] and rc["team"] != me: chk.append(f'{rc["team"]} released a proven player - ask why before paying up (inferred reasons are in the Release tab).')
             nset = [x for x in pending if x["role"] == p["role"] and x["overseas"] == p["overseas"] and x["id"] > pid and x["rating"] >= p["rating"] - 3][:3]
             if nset: chk.append("Similar later in the order: " + ", ".join(f'{x["name"]} (set {x["set_name"]})' for x in nset) + " - you can wait.")
@@ -284,6 +293,13 @@ elif page == PAGES[1]:
 # ================================================================== SQUAD & BACKUPS
 elif page == PAGES[2]:
     st.subheader(f"{me}: squad depth, backups and worth")
+    bpr = A.budget_plan(W, me, tuple(prio))
+    st.markdown("#### Budget plan by role")
+    st.dataframe(pd.DataFrame([{"Role": r["role"], "Have": r["have"], "Target": r["target"], "Slots to fill": r["slots"], "Need": r["urgency"] * 100, "Priority": "★" if r["priority"] else "",
+                                "Budget (Cr)": r["budget"] / 100, "Per player (Cr)": r["per_player"] / 100} for r in bpr["rows"]] + [{"Role": "Depth / flex", "Have": None, "Target": None, "Slots to fill": bpr["flex"], "Need": None, "Priority": "", "Budget (Cr)": bpr["flex_budget"] / 100, "Per player (Cr)": (bpr["flex_budget"] / bpr["flex"] / 100) if bpr["flex"] else None}]),
+                 hide_index=True, width="stretch", column_config={"Need": st.column_config.ProgressColumn("Need", min_value=0, max_value=100, format="%d%%"),
+                                                                   "Budget (Cr)": st.column_config.NumberColumn(format="%.2f"), "Per player (Cr)": st.column_config.NumberColumn(format="%.2f")})
+    st.caption(f"Free purse {E.cr(bpr['free'])} after a floor of {E.cr(bpr['floor'])} for the {bpr['adds']} slots you still plan to fill (to a squad of {bpr['size']}). Tick 'Priority roles' in the sidebar to shift money to a role" + (" · your captaincy is OPEN, so batting-side roles carry a x1.15 premium." if bpr["capopen"] else "."))
     st.caption("A backup is 'worthy' only with a real record: 10+ IPL games, or 6+ SMAT games, or 15+ T20 games in 2024-26. Otherwise he is flagged Unproven.")
     for r in A.backup_table(W, me):
         need = r["need"]; kind = "bad" if need >= .5 else "warn" if need >= .25 else "good"
@@ -297,7 +313,7 @@ elif page == PAGES[3]:
     st.subheader("All teams")
     rows = []
     for c, t in teams.items():
-        row = {"Team": c, "Purse": t["purse"] / 100, "Squad": t["squad"], "Overseas": t["overseas"], "To 18": max(0, 18 - t["squad"]), "Room to 25": 25 - t["squad"], "Avg/slot to 18 (Cr)": round(t["purse"] / max(1, 18 - t["squad"]) / 100, 2)}
+        row = {"Team": c, "Purse": t["purse"] / 100, "Squad": t["squad"], "Overseas": t["overseas"], f"To {E.MIN_SQUAD}": max(0, E.MIN_SQUAD - t["squad"]), f"Room to {E.MAX_SQUAD}": E.MAX_SQUAD - t["squad"], "Free purse (Cr)": round(A.budget_plan(W, c)["free"] / 100, 2)}
         for role in E.ROLES: row[f"{role} need"] = A.need_detail(W, c, role)["score"] * 100
         rows.append(row)
     st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch", column_config={
@@ -308,9 +324,10 @@ elif page == PAGES[3]:
     sq = [r for r in W.squad[code]]
     df = pd.DataFrame([{"id": r["id"], "Name": r["name"], "Role": r["role"], "Overseas": bool(r["overseas"]), "IPL m (24-26)": r["ipl_m"], "T20 m": r["t20_m"], "SMAT m": r["dom_m"],
                         "Record": A.proof_badge(r), "Injury-prone": bool(r["fragile"]), "Note": r["note"] or r["source"]} for r in sq])
-    view = df.drop(columns="id")
+    if df.empty: st.info(f"{code} has no players in its squad yet.")
+    view = df.drop(columns="id") if not df.empty else df
     ed = st.data_editor(view, hide_index=True, width="stretch", disabled=[c for c in view.columns if c != "Injury-prone"], key=f"sqed_{code}")
-    if st.button("Save injury-prone flags"):
+    if not df.empty and st.button("Save injury-prone flags"):
         for i, r in enumerate(sq):
             if bool(ed.iloc[i]["Injury-prone"]) != bool(r["fragile"]): db.set_fragile(r["id"], bool(ed.iloc[i]["Injury-prone"]))
         st.rerun()
@@ -338,29 +355,32 @@ elif page == PAGES[4]:
 
 # ================================================================== ON & OFF
 elif page == PAGES[5]:
-    st.info("**Dates:** IPL 2027 runs 10 Mar - 15 May 2027; the 2027 Ashes (England) run 18 Jun - 2 Aug. They do **not** overlap, so the real risk is indirect: ECB permission (NOC) and Test workload.")
+    for n in CFG["notes"][:1]: st.info(n)
     rows = []
     for p in sorted([x for x in W.pool if x["inj"] in ("Medium", "High") or x["ashes"] in ("Medium", "High")], key=lambda x: -x["rating"]):
         rows.append({"Player": p["name"], "Country": p["country"], "Role": p["role"], "Age": p["age"], "Fitness risk": p["inj"], "Ashes risk": p["ashes"], "Basis": p["avail_basis"], "Note": p["avail_note"],
                      "Backups": ", ".join(f"{c['name']} ({c['rating']}, {A.proof_badge(c)})" for c in A.cover(W, p))})
     st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch")
-    st.caption("'sourced' = from news; 'general knowledge' = known history, confirm current fitness; 'derived' = rule of thumb (age 38+). Edit data/availability_2027.csv.")
+    st.caption("'sourced' = from news; 'general knowledge' = known history, confirm current fitness; 'derived' = rule of thumb (age 38+). Edit availability.csv in the auction folder.")
 
 # ================================================================== FRANCHISE INTEL
 elif page == PAGES[6]:
     D = I.data()
     st.subheader("Captaincy watch")
     st.dataframe(pd.DataFrame([{"Team": c, "Captain": r["captain"] or "— vacant —", "Status": r["status"], "In the frame": r["candidates"], "Note": r["note"]} for c, r in D["caps"].items()]), hide_index=True, width="stretch")
-    st.caption("Status 'OPEN' = the franchise may pay a premium for a leader. Edit data/captains_2027.csv as news breaks.")
+    st.caption("Status 'OPEN' = the franchise may pay a premium for a leader. Edit captains.csv in the auction folder as news breaks.")
     st.subheader("Coaching staff")
     st.dataframe(pd.DataFrame([dict(Team=c, Name=s["name"], Role=s["role"], Nationality=s["nationality"], Speciality=s["speciality"], Confidence=s["confidence"]) for c, v in D["staff"].items() for s in v]), hide_index=True, width="stretch")
-    st.caption("Specialities come from the staff member's playing career (general knowledge). 'reported' = from press reports, verify before relying on it.")
+    st.caption("Staff and roles come from press reports (see the confidence column). Track records come from data/coach_history.csv - each row has a source link and a confidence tag; add rows as you find more.")
+    st.subheader("Coach track records (sourced)")
+    st.dataframe(pd.DataFrame(D["hist"])[["coach", "org", "role", "period", "player", "evidence", "confidence", "source"]], hide_index=True, width="stretch",
+                 column_config={"source": st.column_config.LinkColumn("source", display_text="open")})
     st.subheader("Who would each franchise's staff want most?")
     team_pick = st.selectbox("Franchise", list(teams), index=list(teams).index(me), key="intel_team")
     rows = []
     for p in pending:
-        cl = I.coach_links(p, team_pick)
-        if cl and cl[0][0] >= .5: rows.append({"Player": p["name"], "Role": p["role"], "Country": p["country"], "Rating": p["rating"], "Base": money(p["base"]), "Link": cl[0][1]})
+        cl = [x for x in I.coach_links(p, team_pick, W) if x[2] != "background"]
+        if cl: rows.append({"Player": p["name"], "Role": p["role"], "Country": p["country"], "Rating": p["rating"], "Base": money(p["base"]), "Evidence": cl[0][1], "Type": "coached before" if cl[0][2] == "direct" else "similar players"})
     st.dataframe(pd.DataFrame(rows).sort_values("Rating", ascending=False) if rows else pd.DataFrame(), hide_index=True, width="stretch")
 
 # ================================================================== HOW IT WORKS
@@ -381,11 +401,13 @@ elif page == PAGES[7]:
     st.markdown("**Data sources & limits**")
     st.markdown("""
 - Squads, trades and releases: iplt20.com team pages as reported by Yahoo Sports / Free Press Journal (checked: squad and overseas counts match the official purse table for all 10 teams).
-- **Marco Jansen** retired from IPL on 30 Nov 2026: removed from PBKS squad, ₹7 Cr added back to the purse, squad 18, overseas 5 (`data/adjustments_2027.csv`; delete the row if iplt20 updates its table).
+- **Late changes** (retirements, purse corrections) live in this auction's `adjustments.csv` (see the notes below).
 - Match stats: Cricsheet ball-by-ball (IPL, T20I, SMAT and leagues). Cricsheet has ~58% of SMAT matches, so some uncapped players have thin or no domestic data.
 - Photos: Wikimedia thumbnails looked up on demand (Google Images cannot be used legally/reliably); initials avatar if none. Paste any URL into `data/player_images.csv` to override.
 - Fit is an **index**, not a probability of winning the player.
+- **Budget plan:** your purse is split by role: a floor of the minimum base for every slot you still plan to fill, then the rest in proportion to slots × price of a good player × how badly you need the role (priority roles ×1.6; open captaincy ×1.15 on batting roles). It replaces the old purse ÷ slots average.
 """)
+    for n in CFG["notes"][1:]: st.markdown("- **Late change:** " + n)
     if S:
         un = [p["name"] for p in W.pool if not p["has_stats"]]
         st.caption(f"{len(un)} pool players have no record in the loaded data. Fix names in data/name_overrides.csv; see data/stats_match_review.csv.")

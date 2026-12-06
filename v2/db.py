@@ -1,24 +1,16 @@
 import sqlite3, datetime, pandas as pd
 import engine
-DB = "auction.db"
-POOL = "data/auction_pool_2027.csv"
-SQUADS = "data/squads_2027.csv"      # retained + traded-in squads (iplt20.com / press reports)
-ADJ = "data/adjustments_2027.csv"    # late changes not yet on the iplt20 purse table (e.g. Marco Jansen retirement)
-SCHEMA = "3"
-# Official TATA IPL 2027 baseline (iplt20.com press release, 25 Nov 2026). purse in lakh.
-SEED = [("CSK","Chennai Super Kings",2805,19,6),("DC","Delhi Capitals",3950,16,4),("GT","Gujarat Titans",875,22,6),
-        ("KKR","Kolkata Knight Riders",4165,17,5),("LSG","Lucknow Super Giants",4745,18,5),("MI","Mumbai Indians",3025,16,6),
-        ("PBKS","Punjab Kings",1860,19,6),("RCB","Royal Challengers Bengaluru",1415,20,7),("RR","Rajasthan Royals",2705,19,5),
-        ("SRH","Sunrisers Hyderabad",4015,18,5)]
-
+import config
+SCHEMA = "4"
+_P = lambda k: config.get()["path"].get(k, "")
 import os
 
 def conn():
-    c = sqlite3.connect(DB); c.row_factory = sqlite3.Row; return c
+    c = sqlite3.connect(_P('db')); c.row_factory = sqlite3.Row; return c
 
 def version():
     """Changes whenever the DB is written - used as a cache key so the app only recomputes after a sale/edit."""
-    try: return os.stat(DB).st_mtime_ns
+    try: return os.stat(_P('db')).st_mtime_ns
     except OSError: return 0
 
 def init():
@@ -40,22 +32,26 @@ def init():
         if not row or row[0] != SCHEMA:             # first run of this version: seed purses + retained squads once
             c.execute("DELETE FROM sales"); c.execute("DELETE FROM squad WHERE source IN ('sale','retained')")
             c.execute("UPDATE players SET status='pending'")
-            _seed(c, _adjusted(SEED)); _load_squads(c)
+            _seed(c, _adjusted(_seed_rows())); _load_squads(c)
             c.execute("INSERT OR REPLACE INTO meta VALUES('schema',?)", (SCHEMA,))
-    if not get_players() and os.path.exists(POOL): load_players(pd.read_csv(POOL))
+    if not get_players() and os.path.exists(_P('pool')): load_players(pd.read_csv(_P('pool')))
+
+def _seed_rows():
+    return [(t["code"], t["name"], t["purse"], t["squad"], t["overseas"]) for t in config.get()["teams"]]
+
 
 def _adjusted(rows):
     """Apply data/adjustments_2027.csv (purse_lakh, squad, overseas deltas) on top of the official 25-Nov baseline."""
     rows = [list(r) for r in rows]
-    if os.path.exists(ADJ):
-        for a in pd.read_csv(ADJ).itertuples():
+    if os.path.exists(_P('adjustments')):
+        for a in pd.read_csv(_P('adjustments')).itertuples():
             for r in rows:
                 if r[0] == a.team: r[2] += int(a.purse_lakh); r[3] += int(a.squad); r[4] += int(a.overseas)
     return [tuple(r) for r in rows]
 
 def _load_squads(c):
-    if not os.path.exists(SQUADS): return
-    for r in pd.read_csv(SQUADS).itertuples():
+    if not os.path.exists(_P('squads')): return
+    for r in pd.read_csv(_P('squads')).itertuples():
         if r.status == "retired": continue
         c.execute("INSERT INTO squad(team,name,role,overseas,fragile,note,source) VALUES(?,?,?,?,0,?,'retained')",
                   (r.team, r.name, r.role, int(r.overseas), "traded in" if r.status == "traded_in" else ""))
@@ -68,7 +64,7 @@ def reset_baseline(rows=None):
     """Wipe mock-auction state (sales, bought players) and restore baseline purses/squads."""
     with conn() as c:
         c.execute("DELETE FROM sales"); c.execute("DELETE FROM squad WHERE source='sale'"); c.execute("UPDATE players SET status='pending'")
-        _seed(c, rows or _adjusted(SEED))
+        _seed(c, rows or _adjusted(_seed_rows()))
 
 def get_teams():
     """Teams with role counts computed from the real squad table (retained + bought), so role need is never a flat guess."""

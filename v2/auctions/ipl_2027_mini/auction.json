@@ -1,0 +1,36 @@
+{
+  "name": "IPL 2027 Mini-Auction",
+  "league": "IPL",
+  "date": "16 Dec 2026",
+  "venue": "ITC Grand Goa",
+  "rtm": false,
+  "rules": {
+    "min_squad": 18, "max_squad": 25, "max_overseas": 8,
+    "overseas_fee_cap": 1800,
+    "min_base": 30, "tick": 5,
+    "value_ceiling": 1800,
+    "base_size": 22,
+    "role_targets": {"BAT": 6, "WK": 3, "AR": 5, "BOWL": 8},
+    "proven_targets": {"BAT": 4, "WK": 2, "AR": 3, "BOWL": 5},
+    "proven_matches": 15
+  },
+  "teams": [
+    {"code": "CSK", "name": "Chennai Super Kings", "purse": 2805, "squad": 19, "overseas": 6},
+    {"code": "DC", "name": "Delhi Capitals", "purse": 3950, "squad": 16, "overseas": 4},
+    {"code": "GT", "name": "Gujarat Titans", "purse": 875, "squad": 22, "overseas": 6},
+    {"code": "KKR", "name": "Kolkata Knight Riders", "purse": 4165, "squad": 17, "overseas": 5},
+    {"code": "LSG", "name": "Lucknow Super Giants", "purse": 4745, "squad": 18, "overseas": 5},
+    {"code": "MI", "name": "Mumbai Indians", "purse": 3025, "squad": 16, "overseas": 6},
+    {"code": "PBKS", "name": "Punjab Kings", "purse": 1860, "squad": 19, "overseas": 6},
+    {"code": "RCB", "name": "Royal Challengers Bengaluru", "purse": 1415, "squad": 20, "overseas": 7},
+    {"code": "RR", "name": "Rajasthan Royals", "purse": 2705, "squad": 19, "overseas": 5},
+    {"code": "SRH", "name": "Sunrisers Hyderabad", "purse": 4015, "squad": 18, "overseas": 5}
+  ],
+  "files": {"pool": "pool.csv", "squads": "squads.csv", "released": "released.csv", "adjustments": "adjustments.csv",
+            "captains": "captains.csv", "staff": "staff.csv", "venues": "venues.csv", "leadership": "leadership.csv",
+            "coach_links": "coach_links.csv", "availability": "availability.csv", "smat": "smat.csv"},
+  "notes": [
+    "IPL 2027 runs 10 Mar - 15 May 2027; the 2027 Ashes (England) run 18 Jun - 2 Aug. They do not overlap, so the real risk is indirect: ECB permission (NOC) and Test workload.",
+    "Marco Jansen retired from IPL on 30 Nov 2026: removed from the PBKS squad, Rs 7 Cr added back to the purse (adjustments.csv). Delete that row if iplt20 updates its table."
+  ]
+}

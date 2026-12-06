@@ -2,13 +2,26 @@
 import html
 import engine as E
 
-THEME = {  # primary, secondary, text-on-primary, full name
+_BASE_THEME = {  # primary, secondary, text-on-primary, full name
     "CSK": ("#F9CD05", "#0B5ED7", "#14110a", "Chennai Super Kings"), "DC": ("#2563EB", "#EF1B23", "#ffffff", "Delhi Capitals"),
     "GT": ("#1F3B73", "#C9A44C", "#ffffff", "Gujarat Titans"), "KKR": ("#4B2E83", "#F2B50B", "#ffffff", "Kolkata Knight Riders"),
     "LSG": ("#0EA5E9", "#F97316", "#04202e", "Lucknow Super Giants"), "MI": ("#0B5CCB", "#D1AB3E", "#ffffff", "Mumbai Indians"),
     "PBKS": ("#D71920", "#C0C4CC", "#ffffff", "Punjab Kings"), "RCB": ("#D1171B", "#D4AF37", "#ffffff", "Royal Challengers Bengaluru"),
     "RR": ("#EA1A85", "#254AA5", "#ffffff", "Rajasthan Royals"), "SRH": ("#F26522", "#1b1b1b", "#1a0d04", "Sunrisers Hyderabad"),
 }
+
+
+class _Theme(dict):
+    """Known teams use their real colours; any other team in a future auction gets a stable generated palette."""
+    def __missing__(self, code):
+        import colorsys, zlib
+        h = (zlib.crc32(str(code).encode()) % 360) / 360
+        f = lambda hh: "#%02x%02x%02x" % tuple(int(255 * v) for v in colorsys.hls_to_rgb(hh % 1, .45, .65))
+        name = next((t["name"] for t in __import__("config").get()["teams"] if t["code"] == code), str(code))
+        self[code] = (f(h), f(h + .08), "#ffffff", name); return self[code]
+
+
+THEME = _Theme(_BASE_THEME)
 
 
 def rgba(hexc, a):

@@ -4,8 +4,12 @@ import os, re
 import pandas as pd
 import engine as E
 
-STAFF, CAPS, LEAD, LINKS, VENUE, STYPE = "data/franchise_staff_2027.csv", "data/captains_2027.csv", "data/leadership_2027.csv", "data/coach_links.csv", "data/franchise_venues_2027.csv", "data/squads_2027.csv"
+import config
 _C = {}
+
+
+def _paths():
+    P = config.get()["path"]; return [P.get(k, "") for k in ("staff", "captains", "leadership", "coach_links", "venues", "squads")] + [config.get()["shared"]["history"]]
 
 
 def _n(s): return re.sub(r"[^a-z ]", "", str(s).lower()).strip()
@@ -16,14 +20,15 @@ def _csv(path):
 
 
 def data():
-    k = tuple(os.stat(p).st_mtime_ns if os.path.exists(p) else 0 for p in (STAFF, CAPS, LEAD, LINKS, VENUE, STYPE))
+    ps = _paths(); k = (config.get()["slug"],) + tuple(os.stat(p).st_mtime_ns if os.path.exists(p) else 0 for p in ps)
     if _C.get("k") != k:
-        st, ca, le, li, ve, sq = (_csv(p) for p in (STAFF, CAPS, LEAD, LINKS, VENUE, STYPE))
+        st, ca, le, li, ve, sq, hi = (_csv(p) for p in ps)
         _C.update(k=k, staff={t: g.to_dict("records") for t, g in st.groupby("team")} if len(st) else {},
                   caps={r["team"]: r for r in ca.to_dict("records")} if len(ca) else {},
                   lead={_n(r["name"]): r["tag"] for r in le.to_dict("records")} if len(le) else {},
                   links=li.to_dict("records") if len(li) else [], venue={r["team"]: r for r in ve.to_dict("records")} if len(ve) else {},
-                  stype={(r["team"], r["name"]): r.get("type", "") for r in sq.to_dict("records")} if len(sq) else {})
+                  stype={(r["team"], r["name"]): r.get("type", "") for r in sq.to_dict("records")} if len(sq) else {},
+                  hist=hi.to_dict("records") if len(hi) else [])
     return _C
 
 
@@ -37,32 +42,55 @@ def style_info(style):
     return dict(hand="L" if u.startswith("LHB") else "R" if u.startswith("RHB") else "", arm=arm, kind=kind, tag=tag, fast="FAST" in u and "MEDIUM" not in u)
 
 
-def player_tags(p):
+def player_tags(p, W=None):
+    """Archetype tags used to match a player to a coach's track record (all derived from the data we have)."""
     si = style_info(p.get("style")); tags = set()
     if si["tag"]: tags.add(si["tag"])
-    if p["role"] == "WK": tags.add("wicketkeeper")
-    if si["kind"] == "pace" and p.get("ipl_m", 0) >= 0: tags.add("pace")
+    if si["kind"] == "pace": tags.add("pace")
     if si["kind"] == "spin": tags.add("spin")
+    if p["role"] == "WK": tags |= {"wicketkeeper", "batter"}
+    if p["role"] in ("BAT", "AR"): tags.add("batter")
+    if p["role"] == "AR": tags.add("all-rounder")
+    if p["role"] == "BAT": tags.add("opener")
+    uncapped = str(p.get("cu") or "").lower() == "uncapped"
+    if uncapped: tags.add("uncapped")
+    if (p.get("age") or 99) <= 24: tags |= {"young", "young batter"} if "batter" in tags else {"young"}
     if si["hand"] == "L" and p["role"] in ("BAT", "WK", "AR"): tags.add("left-hand batting")
+    if p.get("form") is not None and p["form"] <= -1: tags.add("form dip")
+    rel = (W.released_by.get(p["name"]) if W else None)
+    if rel and p.get("ipl_m", 0) >= 8: tags.add("comeback")
     return tags, si
 
 
-def coach_links(p, code):
-    """[(strength 0..1, text)] - why this franchise's staff might want him. Speciality tags are matched to his bowling/keeping type."""
-    D = data(); tags, si = player_tags(p); out = []
-    for c in D["staff"].get(code, []):
+def coach_links(p, code, W=None):
+    """[(strength 0..1, text, kind)] - evidence-based reasons this franchise's CURRENT staff may want him.
+    kind: 'direct' (coached this very player), 'pattern' (has improved similar players), 'background' (his own playing type).
+    Sources: data/coach_history.csv (global, sourced) + this auction's coach_links.csv (your manual links)."""
+    D = data(); tags, si = player_tags(p, W); out = []; staff = D["staff"].get(code, []); names = {_n(c["name"]): c for c in staff}
+    pn = _n(p["name"]); seen = set()
+    for L in D["links"]:                                        # your own manual links win
+        if _n(L["player"]) == pn and _n(L["coach"]) in names:
+            out.append((1.0, f'{L["coach"]}: {L["note"]}', "direct")); seen.add(_n(L["coach"]))
+    for h in D["hist"]:
+        cn = _n(h["coach"])
+        if cn not in names: continue
+        rt = {x.strip() for x in str(h["tags"]).split(";") if x.strip()}
+        src = f' [{h["confidence"]}]' if h.get("confidence") and not str(h["confidence"]).startswith("sourced") or "role only" in str(h.get("confidence")) else ""
+        where = f'{h["org"]}, {h["period"]}'
+        if _n(h["player"]) == pn:
+            out.append((1.0, f'COACHED HIM BEFORE - {h["coach"]} at {where}: {h["evidence"]}{src}', "direct")); continue
+        ov = rt & tags - {"batter", "young"}                    # generic tags alone are too weak to count
+        ov2 = rt & tags
+        if ov or (len(ov2) >= 2):
+            w = 1.0 if "Head" in names[cn]["role"] else 0.8 if "owling" in names[cn]["role"] or "entor" in names[cn]["role"] else 0.6
+            out.append((round(min(0.7, 0.3 + 0.12 * len(ov2)) * w, 2), f'PATTERN - {h["coach"]} at {where}, similar player{(" (" + h["player"] + ")") if h["player"] else " type"}: {h["evidence"]}{src}', "pattern"))
+    got = {_n(t.split(" - ")[1].split(" at ")[0]) for _, t, k in out if " - " in t}
+    for c in staff:                                             # background only when the coach has no sourced history match
+        if _n(c["name"]) in seen or _n(c["name"]) in got: continue
         spec = {x.strip() for x in str(c["speciality"]).split(";") if x.strip()}
-        w = 1.0 if "Head" in c["role"] else 0.8 if "owling" in c["role"] or "atting" in c["role"] else 0.55
-        hit = [t for t in spec if t in tags or (t == "pace all-rounder" and p["role"] == "AR" and si["kind"] == "pace")
-               or (t == "left-arm pace" and "left-arm pace" in tags)]
-        if hit:
-            out.append((w, f'{c["name"]} ({c["role"]}) was a {hit[0]} specialist - speaks the same language' + (f' [{c["confidence"]}]' if c["confidence"] not in ("confirmed", "") else "")))
-        elif c["nationality"] and c["nationality"] == p["country"] and w >= 0.8:
-            out.append((0.3, f'{c["name"]} ({c["role"]}) is also {p["country"]} - comfort/language link (weak)'))
-    pn = _n(p["name"])
-    for L in D["links"]:
-        if _n(L["player"]) == pn and _n(L["coach"]) in {_n(c["name"]) for c in D["staff"].get(code, [])}:
-            out.append((1.0, f'Known link: {L["coach"]} - {L["note"]}'))
+        rare = {"left-arm pace", "left-arm spin", "wicketkeeper"} & spec & tags
+        if rare and any(k in c["role"] for k in ("Head", "owling", "Mentor")):
+            out.append((0.2, f'{c["name"]} ({c["role"]}) himself played as a {sorted(rare)[0]} - background only, no sourced coaching record yet', "background"))
     return sorted(out, key=lambda x: -x[0])
 
 
@@ -115,8 +143,8 @@ def variety(p, code):
 
 
 def intel_score(W, p, code):
-    cl = coach_links(p, code); cap = captaincy(p, code)
-    cs = min(1.0, sum(x[0] for x in cl[:2]) * 0.8)
+    cl = coach_links(p, code, W); cap = captaincy(p, code)
+    cs = min(1.0, sum(x[0] for x in cl[:2]))
     vs, vtxt = venue_fit(p, code); ys, ytxt = variety(p, code)
     s = 0.40 * cs + 0.25 * cap["need"] * cap["material"] + 0.15 * vs + 0.20 * ys
     return dict(score=round(max(0, min(1, s)), 3), coach=cl, cap=cap, venue=vtxt, variety=ytxt)

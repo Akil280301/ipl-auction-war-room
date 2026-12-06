@@ -1,5 +1,9 @@
-"""Rebuild data/auction_pool_2027.csv from the official PDF + data/smat_2026_27.csv.
+"""Rebuild the active auction's pool.csv from the official PDF + data/smat_2026_27.csv.
 Usage: python scripts/build_pool.py path/to/TATA_IPL_2027_Auction_List.pdf   (needs poppler's pdftotext)"""
+import os, sys
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import config
+AUC = config.get()['dir']
 import re, sys, subprocess, pandas as pd
 C = "India|Australia|New Zealand|Sri Lanka|South Africa|West Indies|England|Afghanistan|Zimbabwe|USA|Bangladesh|Ireland"
 T = "CSK|DC|GT|KKR|LSG|MI|PBKS|RCB|RR|SRH"
@@ -54,10 +58,10 @@ def availability(r, av):
     return inj, ash, "; ".join(note), basis
 
 if __name__ == "__main__":
-    df = parse(sys.argv[1]); sm = pd.read_csv("data/smat_2026_27.csv").set_index("name")
+    df = parse(sys.argv[1]); sm = pd.read_csv(AUC + "/smat.csv").set_index("name")
     get = lambda n: next(sm.loc[[n]].itertuples()) if n in sm.index else None
     df["rating"] = [rating(r, get(r.name)) for r in df.itertuples()]
     df["smat"] = [smat_text(get(n)) for n in df["name"]]
-    av = pd.read_csv("data/availability_2027.csv").set_index("name")
+    av = pd.read_csv(AUC + "/availability.csv").set_index("name")
     df[["injury_risk", "ashes_risk", "avail_note", "avail_basis"]] = [availability(r, av) for r in df.itertuples()]
-    df.to_csv("data/auction_pool_2027.csv", index=False); print(len(df), "players;", (df.smat != "").sum(), "with SMAT data")
+    df.to_csv(AUC + "/pool.csv", index=False); print(len(df), "players;", (df.smat != "").sum(), "with SMAT data")
