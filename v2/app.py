@@ -1,3 +1,5 @@
+import os
+os.chdir(os.path.dirname(os.path.abspath(__file__)))   # run from the app's own folder (needed when hosted from a subfolder)
 import html, time
 import pandas as pd, streamlit as st
 import db, engine as E, stats, advisor as A, intel as I, photos, ui
