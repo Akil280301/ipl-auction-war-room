@@ -1,0 +1,283 @@
+pool_name,country,matched,how,matches
+Bevon Jacobs,New Zealand,BJ Jacobs,initial+surname,16
+Daryl Mitchell,New Zealand,DJ Mitchell,initial+surname,60
+Jake Fraser-McGurk,Australia,J Fraser-McGurk,initial+surname,27
+Karun Nair,India,KK Nair,initial+surname+team,17
+Pathum Nissanka,Sri Lanka,P Nissanka,initial+surname,61
+Shimron Hetmyer,West Indies,SO Hetmyer,initial+surname,64
+Sineth Jayawardena,Sri Lanka,Sineth Jayawardena,exact,4
+Ben Stokes,England,,no match,0
+Deepak Hooda,India,DJ Hooda,initial+surname,27
+Dian Forrester,South Africa,D Forrester,initial+surname,5
+Duan Jansen,South Africa,D Jansen,initial+surname+team,4
+Nathan Smith,New Zealand,NG Smith,initial+surname+team,6
+Rachin Ravindra,New Zealand,R Ravindra,initial+surname,50
+Shamar Springer,West Indies,SK Springer,initial+surname,11
+Wanindu Hasaranga,Sri Lanka,,no match,0
+Connor Esterhuizen,South Africa,C Esterhuizen,initial+surname,10
+Kusal Mendis,Sri Lanka,,no match,0
+Rahul Tripathi,India,RA Tripathi,initial+surname,13
+Shai Hope,West Indies,SD Hope,initial+surname,57
+Akash Deep,India,Akash Deep,exact,7
+Anrich Nortje,South Africa,A Nortje,initial+surname,24
+Avesh Khan,India,Avesh Khan,exact,50
+Deepak Chahar,India,DL Chahar,initial+surname,39
+Jaydev Unadkat,India,JD Unadkat,initial+surname,30
+Matheesha Pathirana,Sri Lanka,M Pathirana,initial+surname,43
+Trent Boult,New Zealand,TA Boult,initial+surname,41
+Tushar Deshpande,India,TU Deshpande,initial+surname,41
+Allah Mohammad Ghazanfar,Afghanistan,AM Ghazanfar,initial+surname,11
+Arab Gul,Afghanistan,,no match,0
+Maheesh Theekshana,Sri Lanka,M Theekshana,initial+surname,65
+Mujeeb Ur Rahman,Afghanistan,Mujeeb Ur Rahman,exact,1
+Himmat Singh,India,Himmat Singh,exact,21
+Mahipal Lomror,India,MK Lomror,initial+surname,20
+Nitish Rana,India,N Rana,initial+surname+team,31
+Pukhraj Mann,India,Pukhraj Mann,exact,7
+Sahil Parakh,India,SU Parakh,initial+surname,11
+Shahrukh Khan,India,,ambiguous: Shadab Khan; SN Khan; Shiraz Khan; Shadnan Khan,0
+Uday Saharan,India,UP Saharan,initial+surname,10
+Yash Dhull,India,YV Dhull,initial+surname,12
+Khilan Patel,India,Khilan Patel,exact,4
+Krish Bhagat,India,Krish Bhagat,exact,10
+M Hemanth Reddy,India,M Hemanth Reddy,exact,10
+Manvanth Kumar,India,,ambiguous: Mukesh Kumar; Milind Kumar; Mayank Kumar; MR Kumar,0
+Nehal Wadhera,India,N Wadhera,initial+surname,38
+Prashant Veer,India,PR Veer,initial+surname,13
+Sukhdeep Singh Bajwa,India,SS Bajwa,initial+surname,10
+Vikalp Tiwari,India,Vikalp Tiwari,exact,6
+Abishek Porel,India,Abishek Porel,exact,41
+Bipin Saurabh,India,Bipin Saurabh,exact,5
+Mohammed Azharuddeen,India,Mohammed Azharuddeen,exact,8
+Ravi Singh,India,Ravi Singh,exact,8
+SDNV Prasad,India,SDNV Prasad,exact,10
+Siddharth Joon,India,,no match,0
+Tejasvi Dahiya,India,T Dahiya,initial+surname,12
+Yash Dalal,India,Yashvardhan Dalal,initial+surname,7
+Abhilash Shetty,India,Abhilash Shetty,exact,5
+Mohammed Izhar,India,Mohammed Izhar,exact,2
+Money Grewal,India,,no match,0
+Naman Tiwari,India,,common surname - add to name_overrides.csv: NK Tiwari,0
+Onkar Tarmale,India,,no match,0
+Pratyush Kumar,India,Pratyush Kumar,exact,3
+Raj Limbani,India,R Limbani,initial+surname,10
+Satyanarayana Raju,India,,no match,0
+Badal Rawat,India,Badal Rawat,exact,7
+Bailapudi Yeswanth,India,B Yeswanth,initial+surname,10
+Gurdeep Singh Sodhi,India,,no match,0
+Kartik Chadha,India,K Chadha,initial+surname,3
+Kumar Kartikeya,India,K Kartikeya,initial+surname,14
+Mayank Markande,India,M Markande,initial+surname,10
+Satvik Deswal,India,,no match,0
+Shivam Shukla,India,Shivam Shukla,exact,10
+Dan Lawrence,England,,no match,0
+James Coles,England,JM Coles,initial+surname,4
+Keemo Paul,West Indies,KMA Paul,initial+surname,3
+Michael Bracewell,New Zealand,MG Bracewell,initial+surname,35
+Nikhil Chaudhary,Australia,Nikhil Chaudhary,exact,8
+Tom Curran,England,,no match,0
+Wiaan Mulder,South Africa,,no match,0
+Will Sutherland,Australia,,no match,0
+Kuldeep Sen,India,KR Sen,initial+surname,3
+Mahli Beardman,Australia,M Beardman,initial+surname,1
+Riley Meredith,Australia,RP Meredith,initial+surname,6
+Shamar Joseph,West Indies,S Joseph,initial+surname,29
+Shivam Mavi,India,Shivam Mavi,exact,3
+Sonny Baker,England,S Baker,initial+surname,4
+Spencer Johnson,Australia,SH Johnson,initial+surname+team,23
+Umran Malik,India,Umran Malik,exact,2
+Aaryavir Sehwag,India,,no match,0
+Abhinav Manohar,India,A Manohar,initial+surname,13
+Ashwin Hebbar,India,Ashwin Hebbar,exact,10
+Atharva Taide,India,Atharva Taide,exact,12
+Balasubramaniam Sachin,India,B Sachin,initial+surname,7
+Kodimela Himateja,India,KM Himateja,initial+surname,6
+Shikhar Mohan,India,,ambiguous: SR Mohan; SS Mohan,0
+Vihaan Malhotra,India,VM Malhotra,initial+surname,7
+Emanjot Singh Chahal,India,Emanjot Singh Chahal,exact,4
+Karan Lal,India,Karan Lal,exact,9
+Mangesh Yadav,India,Mangesh Yadav,exact,1
+Md Kounain Quraishi,India,Md Kounain Quraishi,exact,7
+Nachiket Bhute,India,NN Bhute,initial+surname,8
+Samant Jakhar,India,SD Jakhar,initial+surname,7
+Sanvir Singh,India,Sanvir Singh,exact,9
+Yudhvir Singh,India,Yudhvir Singh,exact,10
+Andries Gous,USA,AGS Gous,initial+surname,27
+Aryan Juyal,India,Aryan Juyal,exact,8
+Harvansh Pangalia,India,HS Pangalia,initial+surname,7
+Harvik Desai,India,,common surname - add to name_overrides.csv: H Desai,0
+Kunal Chandela,India,Kunal Chandela,exact,6
+Kunal Singh Rathore,India,KS Rathore,initial+surname,11
+Robin Minz,India,R Minz,initial+surname,6
+Ruchit Ahir,India,,ambiguous: R Ahir; RDB Ahir; Ronitkumar Ahir,0
+Chetan Sakariya,India,C Sakariya,initial+surname,8
+Harsh Raj,India,Harsh Raj,exact,5
+Ishant Sharma,India,I Sharma,override,24
+M Nidheesh,India,MD Nidheesh,initial+surname,10
+Rishabh Rajput,India,,no match,0
+Safvan Patel,India,Safvan Patel,exact,1
+Simarjeet Singh,India,Simarjeet Singh,exact,14
+Vivek Shelar,India,Vivek Shelar,exact,5
+Amit Kumar,India,Amit Kumar,exact,1
+Jhathavedh Subramanyan,India,J Subramanyan,initial+surname,1
+Karthik B Nair,India,Karthik B Nair,exact,10
+Mohit Rathee,India,,no match,0
+Rahul Bhutra,India,,no match,0
+Rohan Bhutra,India,,no match,0
+Vignesh Puthur,India,V Puthur,initial+surname,6
+Vishal Nishad,India,,no match,0
+Daniel Sams,Australia,,no match,0
+David Wiese,South Africa,D Wiese,initial+surname,9
+Matthew Forde,West Indies,MW Forde,initial+surname,25
+Mohammad Nabi,Afghanistan,Mohammad Nabi,exact,7
+Nqobani Mokoena,South Africa,N Mokoena,initial+surname,6
+Roston Chase,West Indies,RL Chase,initial+surname,55
+Adam Milne,New Zealand,AF Milne,initial+surname,14
+Blessing Muzarabani,Zimbabwe,B Muzarabani,initial+surname,54
+Dilshan Madushanka,Sri Lanka,D Madushanka,initial+surname,12
+Fazalhaq Farooqi,Afghanistan,Fazalhaq Farooqi,exact,5
+Gerald Coetzee,South Africa,G Coetzee,initial+surname,28
+Ottneil Baartman,South Africa,OEG Baartman,initial+surname,21
+Umesh Yadav,India,UT Yadav,override,14
+Will O'Rourke,New Zealand,W O'Rourke,initial+surname,10
+Ajay Mandal,India,Ajay Mandal,exact,6
+Aman Mokhade,India,AR Mokhade,initial+surname,2
+Ankit Kumar,India,Ankit Kumar,exact,7
+Anmolpreet Singh,India,Anmolpreet Singh,exact,11
+Jay Jain,India,,no match,0
+Manan Vohra,India,M Vohra,initial+surname,8
+Paul Walter,England,,no match,0
+Rahul Kumar,India,,ambiguous: Rohit Kumar; Rohit Kumar; R Kumar,0
+Arjun Rajput,India,Arjun Rajput,exact,1
+Ayush Vartak,India,,no match,0
+Deepesh Devendran,India,,no match,0
+Kartik Yadav,India,Kartik Yadav,exact,1
+Mohit Ulva,India,MM Ulva,initial+surname,2
+RS Ambrish,India,,no match,0
+Tripuresh Singh,India,Tripuresh Singh,exact,9
+Varun Bisht,India,V Bisht,initial+surname,8
+Abhishek Pathak,India,,no match,0
+Aditya Raval,India,,no match,0
+Ashish Siwach,India,,no match,0
+Athish SR,India,,no match,0
+Dinesh Bana,India,DB Bana,initial+surname,5
+Hardik Tamore,India,Hardik Tamore,exact,10
+Rituraj Sharma,India,,ambiguous: RG Sharma; R Sharma; Raghu Sharma; Rohit Sharma,0
+Tushar Raheja,India,Tushar Raheja,exact,6
+Jakeem Pollard,West Indies,,no match,0
+KM Asif,India,KM Asif,exact,10
+Kuldip Yadav,India,,ambiguous: Kuldeep Yadav; K Yadav; Kartik Yadav; Kunal Yadav,0
+Navpreet Singh,India,,common surname - add to name_overrides.csv: Nirmaljit Singh,0
+Pranav Ragavendra,India,,no match,0
+Sahil Bhaskar,India,SR Bhaskar,initial+surname,2
+Sayan Ghosh,India,Sayan Ghosh,exact,9
+Tom Balkin,Australia,,no match,0
+Aniket Rahal,India,,no match,0
+Jassinder Singh,India,,ambiguous: Jaspal Singh; Jasdeep Singh; Jatinder Singh; Jaswinder Singh,0
+Jikku Bright,India,,no match,0
+Jishan Adil,India,,no match,0
+Khairullah Nikmal,Afghanistan,,no match,0
+Mayur Patel,India,,ambiguous: MD Patel; M Devush Patel; Mihir Patel; M Sohel Patel,0
+Ramesh Kumar,India,,ambiguous: Rohit Kumar; Rohit Kumar; R Kumar,0
+Tejpreet Singh,India,,ambiguous: Taranjeet Singh; Taranjit Singh; Tripuresh Singh; Tarun Kumar Singh,0
+Chris Green,Australia,C Green,initial+surname,47
+Dunith Wellalage,Sri Lanka,DN Wellalage,initial+surname,18
+Eathan Bosch,South Africa,E Bosch,initial+surname,4
+Jason Smith,South Africa,JF Smith,initial+surname+team,11
+Zak Foulkes,New Zealand,ZGF Foulkes,initial+surname,22
+Billy Stanlake,Australia,B Stanlake,initial+surname,1
+Dushmantha Chameera,Sri Lanka,,no match,0
+Kwena Maphaka,South Africa,KT Maphaka,initial+surname,26
+Lizaad Williams,South Africa,LB Williams,initial+surname,11
+Matthew Fisher,New Zealand,MJ Fisher,initial+surname,3
+Aarya Desai,India,Aarya Desai,exact,5
+Adarsh Singh,India,Adarsh Singh,exact,4
+Danish Malewar,India,DV Malewar,initial+surname,10
+Parth Choudhary,India,,no match,0
+Rohan Kunnummal,India,Rohan Kunnummal,exact,8
+Sachin Yadav,India,,ambiguous: SA Yadav; Siddarth Yadav; Santosh Yadav,0
+Salman Nizar,India,Salman Nizar,exact,10
+Yajas Sharma,India,,no match,0
+Aman Bhadoriya,India,,no match,0
+Arjun Azad,India,Arjun Azad,exact,7
+Aryaman Singh,India,Aryaman Singh,exact,7
+Maxwell Swaminathan,India,M Swaminathan,initial+surname,7
+Pugazhendi Akash,India,P Akash,initial+surname,7
+Ritik Tada,India,Ritik Tada,exact,2
+Sunny Sandhu,India,Sunny Sandhu,exact,4
+Yash Kadam,India,YD Kadam,initial+surname,8
+Anshuman Hooda,India,,no match,0
+Arbind Rai,India,A Bihari Rai,initial+surname,3
+Atif Mushtaq,India,Abid Mushtaq,initial+surname,3
+Ishant Bhardwaj,India,,no match,0
+JJ Basson,South Africa,,no match,0
+Rakshan Readdi,India,Rakshan Readdi,exact,6
+Vidwath Kaverappa,India,V Kaverappa,initial+surname,3
+Vijay Kumar,India,,ambiguous: V Jatinder Kumar; Virendra Kumar; VC Kumar; VN Kumar,0
+Blair Tickner,New Zealand,BM Tickner,initial+surname,1
+Jayden Seales,West Indies,JNT Seales,initial+surname,8
+Matthew Potts,England,MJ Potts,initial+surname,1
+Reece Topley,England,RJW Topley,initial+surname,15
+Richard Gleeson,England,RJ Gleeson,initial+surname,3
+Anirudh Singh,India,,ambiguous: Arshdeep Singh; Anmolpreet Singh; Amandeep Singh; Aryaman Singh,0
+Anmol Sharma,India,,ambiguous: Abhishek Sharma; Ashutosh Sharma; A Sharma; Ashok Sharma,0
+Matthew de Villiers,South Africa,,no match,0
+Musaif Ajaz,India,,no match,0
+Rahul Raj Namala,India,RR Namala,initial+surname,1
+Atharva Ankolekar,India,Atharva Ankolekar,exact,11
+Daksh Kamra,India,,no match,0
+Dev Lakra,India,,no match,0
+Eden Apple Tom,India,,no match,0
+Jordan Thompson,England,,no match,0
+Madhav Singh Pathania,India,,no match,0
+Sairaj Patil,India,Sairaj Patil,exact,8
+Swapnil Singh,India,Swapnil Singh,exact,7
+Divansh Rawat,India,,common surname - add to name_overrides.csv: D Rawat,0
+Ganesh Suthar,India,,no match,0
+Jitender Rana,India,Jitender Rana,exact,4
+Lalit Yadav,India,Lalit Yadav,exact,8
+Manit Jasrotia,India,,no match,0
+Parush Mandal,India,,no match,0
+Dheeraj Kumar,India,,no match,0
+S Sooraj Varma,India,,no match,0
+Shubham Khajuria,India,Shubham Khajuria,exact,7
+Sumeir Zaveri,India,,no match,0
+Yash Bhatia,India,,no match,0
+Aman Khan,India,,ambiguous: Avesh Khan; Aizaz Khan; Asif Khan; Aslam Khan,0
+Atit Sheth,India,A Sheth,initial+surname,11
+Chiragvir Dhindsa,India,CS Dhindsa,initial+surname,7
+Hrithik Shokeen,India,,no match,0
+Mayank Rawat,India,Mayank Rawat,exact,5
+Praveen Dubey,India,P Dubey,initial+surname,7
+Tanush Kotian,India,Tanush Kotian,exact,4
+Yuvraj Chaudhary,India,Yuvraj Chaudhary,exact,5
+Ajay Yadav,India,,ambiguous: AP Yadav; Arun Yadav; Amod Yadav; Aaradhya Yadav,0
+Gideon Peters,South Africa,,no match,0
+Harsh Tanna,India,,no match,0
+Irfan Umair,India,,no match,0
+Sayed Irfan Aftab,India,,no match,0
+Sunil Kumar,India,,ambiguous: Shivang Kumar; Sumit Kumar; SR Kumar; Saurabh Kumar,0
+Divyansh Joshi,India,D Joshi,initial+surname,6
+Kartik Siddhu,India,,no match,0
+R Rajkumar,India,R Rajkumar,exact,7
+Rajandeep Singh,India,Rajandeep Singh,exact,6
+Sammar Gajjar,India,Sammar Gajjar,exact,1
+Shubhang Hegde,India,,no match,0
+Vanshaj Sharma,India,,ambiguous: Vishal Sharma; VP Sharma; VY Sharma; Vivrant Sharma,0
+Yash Dabas,India,,no match,0
+Amshi de Silva,USA,,no match,0
+Aryan Pandey,India,,ambiguous: ASK Pandey; AMK Pandey; AR Pandey,0
+Ashwanth Valthapa,India,A Valthapa,initial+surname,1
+Harsh Tyagi,India,Harsh Tyagi,exact,2
+Luckyraj Vaghela,India,,no match,0
+Mopada Ravikiran,India,,no match,0
+Rohit Kumar,India,Rohit Kumar,exact,7
+Yash Rathod,India,YV Rathod,initial+surname,1
+Ankit Dabas,India,,no match,0
+Irfan ul-Haq,India,,no match,0
+Jitender Pal,India,,no match,0
+Jonty Sidhu,India,,no match,0
+Pavan Shankar,India,,no match,0
+Rohan Rana,India,,no match,0
+Siddhant Bansal,India,,no match,0
+Sumit Sharma,India,,ambiguous: Suyash Sharma; Sandeep Sharma; SS Sharma; Shivam Sharma,0
