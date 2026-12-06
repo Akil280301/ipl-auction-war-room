@@ -1,0 +1,4 @@
+__pycache__/
+cricsheet_cache/
+auction.db
+*.pyc
