@@ -51,3 +51,11 @@ Add coach rows for the missing staff; password gate; export sales log; log predi
 
 ## Paste-ready prompt for next chat
 "I'm continuing the Auction War Room (Streamlit + SQLite). Attached: the project folder and HANDOFF.md - read it first. Current state: v4 with auction packs (auctions/<slug>), evidence-based coach intel, role budget plan, fast navigation, 5-second sold effect, squad size 18-25. Next I want: <your request>."
+
+## v5 changes
+- Card lists: bullets removed, separated rows. Sidebar price level now follows live sales (tick-box; slider = total level when manual). Reset/undo restart sale numbering (#1). Log shows a clean # column.
+- Room: new per-player panel "Coaches, skills & pitches" (coach links incl. same-team overlap from data/coach_stints.csv, skills vs all players, high- vs low-scoring ground record, record at each contender's home ground). Tighter coach pattern matching.
+- "On & off" tab renamed "Fitness & availability"; backups exclude any flagged/on-and-off player unless none healthy exist.
+- How it works rewritten in plain language.
+- **Run once:** `python scripts/build_stats.py --comps smat ipl t20i` (reuses cached zips) to create data/player_venue_stats.csv, data/venue_profile.csv and the phase columns; commit those files. Without them the panel shows a "re-run" hint.
+- coach_stints.csv is general knowledge, labelled "verify".

@@ -27,8 +27,10 @@ def get_world(dbv, stamp):
 
 S = get_stats(_stamp())
 W = get_world(db.version(), _stamp())
-if getattr(W, "scale", None) is None: W.scale = 1.0
-if W.scale != st.session_state.get("scale", 1.0): W.scale = st.session_state.get("scale", 1.0); W._cache.clear()
+_live = st.session_state.get("live_level", True)
+if _live: st.session_state["scale"] = min(1.5, max(0.5, round(W.heat / 0.05) * 0.05))      # slider follows the room by itself
+_want = 1.0 if _live else st.session_state.get("scale", 1.0) / max(W.heat, 0.01)           # slider = TOTAL price level; heat is already inside the ceilings
+if getattr(W, "scale", None) is None or abs(W.scale - _want) > 1e-9: W.scale = _want; W._cache.clear()
 if E.TARGET_SIZE != st.session_state.get("tsize", 22): E.set_size(st.session_state.get("tsize", 22)); W._cache.clear()
 teams = W.teams
 pending = [p for p in W.pool if p["status"] == "pending"]
@@ -43,9 +45,13 @@ with st.sidebar:
     st.divider()
     n_pool = len(W.pool); n_match = sum(1 for p in W.pool if p["has_stats"]); n_sq = sum(len(v) for v in W.squad.values()); n_sqm = sum(1 for v in W.squad.values() for r in v if r["has_stats"])
     st.caption(f"📊 Stats matched: **{n_match}/{n_pool}** pool · **{n_sqm}/{n_sq}** squad players" if S else "📊 No stats file - run scripts/build_stats.py")
-    st.caption(f"🔥 Market heat: **{W.heat:.2f}×** model value ({len(W.sales)} sales)")
-    scale = st.slider("Price level (× model value)", 0.5, 1.5, 1.0, 0.05, key="scale",
-                      help="Calibrate to your room: <1 if bids run cheaper than the model, >1 if hotter. Market heat then adapts further as you record sales.")
+    st.checkbox("Price level follows the live sales", True, key="live_level",
+                help="On: the price level moves by itself as you record sales (cheap room -> lower, hot room -> higher). Off: you set it by hand.")
+    st.slider("Price level (× model value)", 0.5, 1.5, step=0.05, key="scale", disabled=ss.get("live_level", True),
+              help="1.00 = teams pay what the model thinks a player is worth. Below 1 = bids run cheaper, above 1 = hotter. Every team's maximum price scales with this.")
+    if W.sales:
+        _r = [s_["price"] / E.fair_value(dict(base=s_["base"], rating=s_["rating"])) for s_ in W.sales if E.fair_value(dict(base=s_["base"], rating=s_["rating"])) > 0]
+        if _r: st.caption(f"Last sale **{_r[-1]:.2f}×** · average **{sum(_r) / len(_r):.2f}×** over {len(_r)} sale(s). The live level is damped until about 8 sales, so one odd sale can't swing it.")
     tsize = st.slider("Squad size I expect to finish at", E.MIN_SQUAD, E.MAX_SQUAD, max(E.MIN_SQUAD, min(E.MAX_SQUAD, E.BASE_SIZE)), 1, key="tsize",
                       help="Teams may stop anywhere between the minimum and maximum squad size. Role targets scale to this; once a team reaches it, its need drops to 35%.")
     st.multiselect("Priority roles for my team", E.ROLES, key="prio", help="Roles you will pay up for (e.g. WK if you badly need a keeper-captain). They get a bigger share of your free purse in the budget plan.")
@@ -75,7 +81,7 @@ if fxd:
     if el < ui.FX_SECONDS: st.markdown(ui.fx(fxd["team"], fxd["name"], fxd["price"], fxd.get("vs", ""), el), unsafe_allow_html=True)
     else: ss.pop("fx", None)
 
-PAGES = ["🔨 Room", "🧩 Matchmaking", "🛡 Squad", "📊 Teams", "🇮🇳 Pool", "🩹 On & off", "🏟 Franchise intel", "🧠 How it works", "📜 Log"]
+PAGES = ["🔨 Room", "🧩 Matchmaking", "🛡 Squad", "📊 Teams", "🇮🇳 Pool", "🩺 Fitness & availability", "🏟 Franchise intel", "🧠 How it works", "📜 Log"]
 page = st.radio("page", PAGES, horizontal=True, label_visibility="collapsed", key="page")
 
 
@@ -190,16 +196,29 @@ if page == PAGES[0]:
             if hunt: body += '<div class="lbl" style="margin-top:.5rem">Captaincy-hunting rivals</div>' + "".join(ui.chip(f"{c} (open)", "warn") for c, _ in hunt)
             st.markdown(ui.card("👑 Captaincy", body), unsafe_allow_html=True)
         with g2:
+            body = f'<div class="sub">Full coach, skills and pitch picture for <b>{html.escape(p["name"])}</b> is in the panel below.</div>'
+            body += f'<div class="lbl" style="margin-top:.5rem">Venue and variety for {me}</div>' + "".join(f'<div class="sub" style="font-size:.85rem">{html.escape(t)}</div>' for t in (iv_me["venue"], iv_me["variety"]) if t)
+            st.markdown(ui.card("🏟 Home ground & balance", body), unsafe_allow_html=True)
+        dos = I.player_dossier(p, S, W, me, [r["team"] for r in stp["rivals"][:3]])
+        st.markdown(f"#### 🎓 Coaches, skills & pitches - {p['name']}")
+        d1, d2, d3 = st.columns(3)
+        ICON = {"direct": "🎯", "shared": "🤝", "pattern": "📈", "country": "🌍", "role": "🧢", "background": "•"}
+        with d1:
             body = ""
-            for c in [me] + [r["team"] for r in stp["rivals"][:4] if r["team"] != me]:
-                cl = fits[c]["iv"]["coach"]
-                if cl: body += f'<div class="lbl">{c}</div>' + "".join(f'<div style="font-size:.85rem">{"🎯" if k == "direct" else "📈" if k == "pattern" else "•"} {html.escape(t)}</div>' for _, t, k in cl[:2])
-            for c in ([me] + [r["team"] for r in stp["rivals"][:4]]):
-                for t in (fits[c]["iv"]["venue"], fits[c]["iv"]["variety"]):
-                    if t and c == me: body += f'<div style="font-size:.85rem;color:#9aa4b2">• {html.escape(t)}</div>'
-            if not body: body = '<div class="sub">No coach or ground link stands out for the top contenders.</div>'
-            body += '<div class="lbl" style="margin-top:.5rem">🎯 coached him before · 📈 has improved similar players (sourced, see data/coach_history.csv) · • playing background only. Bowling speed is not in open data.</div>'
-            st.markdown(ui.card("🎓 Coaches, links & ground", body), unsafe_allow_html=True)
+            for c, rows in dos["coach"].items():
+                body += f'<div class="lbl">{c}{" (you)" if c == me else ""} · {html.escape(dos["need"][c])}</div>'
+                body += "".join(f'<div class="dl">{ICON.get(k, "•")} {html.escape(t)}</div>' for _, t, k in rows[:4]) or '<div class="dl sub">No sourced link between his career and this staff.</div>'
+            body += '<div class="lbl" style="margin-top:.5rem">🎯 coached him before · 🤝 same team, same years · 📈 improved a similar player · 🌍 same country · 🧢 staff who work with his type · • background</div>'
+            st.markdown(ui.card("Coach connections", body), unsafe_allow_html=True)
+        with d2:
+            body = f'<div class="dl">📋 {html.escape(p["stat_line"])}</div>' if p.get("stat_line") else ""
+            body += "".join(f'<div class="dl">{"✅" if k == "good" else "⚠️" if k == "warn" else "•"} {html.escape(t)}</div>' for k, t in dos["skills"]) or '<div class="dl sub">Not enough ball-by-ball data on him to call a standout skill.</div>'
+            st.markdown(ui.card("Skills that help a team", body), unsafe_allow_html=True)
+        with d3:
+            body = "".join(f'<div class="dl">{"✅" if k == "good" else "⚠️" if k == "warn" else "•"} {html.escape(t)}</div>' for k, t in dos["pitches"]) or '<div class="dl sub">No pitch-split data for him yet.</div>'
+            for c, g in dos["grounds"].items():
+                if g: body += f'<div class="lbl">At {c} home ground</div><div class="dl">{html.escape(g)}</div>'
+            st.markdown(ui.card("Pitches & grounds", body), unsafe_allow_html=True)
         g3, g4 = st.columns(2)
         with g3:
             kind = "stop" if stp["stance"].startswith("LET") else "stretch" if stp["stance"].startswith("FIGHT") else "go"
@@ -353,7 +372,7 @@ elif page == PAGES[4]:
     free = sum(E.MAX_OVERSEAS - t["overseas"] for t in teams.values())
     st.caption(f"Overseas slots left league-wide: {free} · overseas players still pending: {sum(1 for p in pending if p['overseas'])}")
 
-# ================================================================== ON & OFF
+# ================================================================== FITNESS & AVAILABILITY
 elif page == PAGES[5]:
     for n in CFG["notes"][:1]: st.info(n)
     rows = []
@@ -361,7 +380,7 @@ elif page == PAGES[5]:
         rows.append({"Player": p["name"], "Country": p["country"], "Role": p["role"], "Age": p["age"], "Fitness risk": p["inj"], "Ashes risk": p["ashes"], "Basis": p["avail_basis"], "Note": p["avail_note"],
                      "Backups": ", ".join(f"{c['name']} ({c['rating']}, {A.proof_badge(c)})" for c in A.cover(W, p))})
     st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch")
-    st.caption("'sourced' = from news; 'general knowledge' = known history, confirm current fitness; 'derived' = rule of thumb (age 38+). Edit availability.csv in the auction folder.")
+    st.caption("Backups are healthy players only (no injury or Ashes flag, not themselves on-and-off) of the same role and bowling type. 'sourced' = from news; 'general knowledge' = known history, confirm current fitness; 'derived' = rule of thumb (age 38+). Edit availability.csv in the auction folder.")
 
 # ================================================================== FRANCHISE INTEL
 elif page == PAGES[6]:
@@ -385,27 +404,55 @@ elif page == PAGES[6]:
 
 # ================================================================== HOW IT WORKS
 elif page == PAGES[7]:
-    st.subheader("How the predictions work (and what is NOT machine learning)")
-    st.markdown("**Straight answers**")
-    st.markdown(f"""
-- **Is a trained ML model used?** No. {A.METHOD['not_ml']}
-- **Is a similarity score used?** Yes — cosine similarity (k-nearest-neighbours) on each player's style vector, to find look-alikes and to see whether a buy duplicates a squad member.
-- **Is matchmaking done?** Yes, both ways: *Best teams for a player* and *Best players for my team* (page: Matchmaking).
-- **Are there backups per role, and are they worthy?** Yes — 'Squad & backups' lists backups per role. A backup is *worthy* only with 10+ IPL games, 6+ SMAT games or 15+ T20 games in 2024-26; otherwise he is flagged **Unproven** and the domestic (SMAT) games are shown when that data is loaded.
-- **Does the table know about previous bids and slots?** Yes — squads, purses, overseas slots and role counts recompute after every sale, and *market heat* (how far sold prices run above model value) scales every team's ceiling.
-- **Why was role need always 50% before?** The old app did not know any squad, so it fell back to 50%. It now reads the real retained/traded squads for all 10 teams.
-- **Release reasons:** the IPL does not publish why a player was released. The app *infers* likely reasons (role surplus, overseas squeeze, age, form, fitness, few games) and labels them as inferred.
-""")
-    for name, text in A.METHOD["algorithms"]: st.markdown(f"**{name}.** {text}")
-    st.markdown("**Fit score weights** — " + ", ".join(f"{k} {v:.0%}" for k, v in A.W_FIT.items()))
-    st.markdown("**Data sources & limits**")
+    st.subheader("How it works")
+    st.markdown("This is a practice room for the IPL auction. You play one franchise, the app plays the other nine, and after every sale it recalculates what each team needs and can afford. **It never decides for you - it shows you where the money and the competition are.**")
+    st.markdown("### Quick start (5 steps)")
     st.markdown("""
-- Squads, trades and releases: iplt20.com team pages as reported by Yahoo Sports / Free Press Journal (checked: squad and overseas counts match the official purse table for all 10 teams).
-- **Late changes** (retirements, purse corrections) live in this auction's `adjustments.csv` (see the notes below).
-- Match stats: Cricsheet ball-by-ball (IPL, T20I, SMAT and leagues). Cricsheet has ~58% of SMAT matches, so some uncapped players have thin or no domestic data.
-- Photos: Wikimedia thumbnails looked up on demand (Google Images cannot be used legally/reliably); initials avatar if none. Paste any URL into `data/player_images.csv` to override.
-- Fit is an **index**, not a probability of winning the player.
-- **Budget plan:** your purse is split by role: a floor of the minimum base for every slot you still plan to fill, then the rest in proportion to slots × price of a good player × how badly you need the role (priority roles ×1.6; open captaincy ×1.15 on batting roles). It replaces the old purse ÷ slots average.
+1. **Pick your team** in the left bar (top box). The whole app turns into that team's colours.
+2. **Open 🔨 Room.** The player on the block is shown with a photo, stats, and a *recommended maximum bid* for you.
+3. **Watch the green / amber / red verdict.** Green = good value for you. Amber = a stretch. Red = let him go (too expensive, no need, or it breaks your squad rules).
+4. **When the hammer falls,** pick the winning team, type the price, press *Sold*. A short 5-second celebration plays, and every team's purse, squad and need updates.
+5. **Move on** with *Next player*, *Next set*, or search a name. Made a mistake? Go to 📜 Log and press *Undo last sale*, or *Reset mock auction* in the left bar to start again from scratch.
+""")
+    st.markdown("### What each page is for")
+    st.markdown("""
+- **🔨 Room** - the live auction desk: the player on the block, what each team will probably pay, who will push the price up, and your plan.
+- **🧩 Matchmaking** - two views: which teams suit one player best, and which players suit your team best.
+- **🛡 Squad** - your current players, gaps by role, and backups.
+- **📊 Teams** - every team's purse, squad size and overseas slots side by side.
+- **🇮🇳 Pool** - everyone still unsold, filterable.
+- **🩺 Fitness & availability** - players with injury or Ashes-clash worries, and healthy replacements for each.
+- **🏟 Franchise intel** - coaching staff, captains, home grounds and what each team is likely to want.
+- **📜 Log** - every sale in order, with an undo.
+""")
+    st.markdown("### What the numbers mean")
+    st.markdown("""
+- **Model value (fair value):** what a player is "worth" from his base price, his rating (past form and skill), and how scarce his type is. A rough guide, not a fact.
+- **Price level (× model value)** (left bar): how the room is behaving. 1.00× means teams pay what the model expects. 0.60× = bidding is cheap, 1.30× = hot. It follows the real sales by itself (tick-box in the left bar) and is damped for the first few sales so one odd sale can't swing everything. Untick it to set it yourself.
+- **Maximum bid (ceiling) per team:** the most that team will sensibly pay = model value x price level x how much it needs that role x how scarce that type is, capped by what its purse can safely spend.
+- **Need:** how badly a team lacks that kind of player (a team with 0 keepers needs one far more than a team with 3).
+- **Fit:** one 0-100 score for "how well does this player suit this team", mixing need, quality, playing style, continuity, affordability, free slots and coach/captain/ground links. The weights are listed below.
+- **Budget plan:** your purse is divided by role. First the minimum base price for every empty slot (so you can always finish a legal squad), then the rest in proportion to how many slots you have, what a good player of that role costs, and how much you need the role.
+- **Proven / Unproven backup:** a backup is only called proven with enough games (10+ IPL, 6+ domestic, or 15+ T20 since 2024). Otherwise he is flagged unproven.
+- **Coach, skills and pitch panel (Room page):** for the selected player only - which current staff members shared a team with him or coached similar players, what he is unusually good or poor at (compared with all players in the data), and how he performs on high-scoring versus low-scoring grounds.
+""")
+    st.markdown("### How the backend works (plain version)")
+    st.markdown(f"""
+1. **Data in:** player lists, squads, purses and releases come from small CSV files in the auction's folder. Match statistics come from **Cricsheet**, a free archive of ball-by-ball scorecards (IPL, T20 internationals, Syed Mushtaq Ali and other leagues). A script (`build_stats.py`) turns those into one summary file.
+2. **Matching:** each auction player's name is matched to the stats file (name fixes go in `name_overrides.csv`). Players with no match simply show less detail.
+3. **Database:** every sale you enter is saved in a small SQLite database file, so purses and squads survive a refresh. Reset wipes it back to the starting position and numbering restarts at #1.
+4. **Recalculate after every sale:** the app rebuilds each team's needs, purse and ceilings, and the price level from the sales so far.
+5. **Rules, not a crystal ball:** the tips come from transparent rules and comparisons - for example "find players with a similar style" (a similarity score on batting and bowling numbers) and "how short is this team in this role". The app does **not** learn from past auctions, and the Fit score is an index, not the probability that a team wins the player.
+6. **Coach and pitch facts:** some come from named news reports (labelled *sourced*), some from general knowledge (labelled *verify*). Always double-check before relying on them. Bowling speed is not available in open data.
+""")
+    st.markdown("**Fit score weights** - " + ", ".join(f"{k} {v:.0%}" for k, v in A.W_FIT.items()))
+    st.markdown("### Data limits to keep in mind")
+    st.markdown("""
+- Squads, trades and releases follow reported iplt20.com team pages; late changes live in `adjustments.csv` (listed below).
+- Cricsheet has only part of the domestic matches, so some uncapped players have thin or no data.
+- Team and ground records cover roughly 2024 onwards in the files you built, so older shared-team history relies on the staff history file.
+- Photos come from Wikimedia where available; put any URL in `data/player_images.csv` to override.
+- The IPL does not publish why a player was released; reasons shown are inferred and labelled so.
 """)
     for n in CFG["notes"][1:]: st.markdown("- **Late change:** " + n)
     if S:
@@ -420,6 +467,7 @@ else:
         spend = log.groupby("team")["price"].agg(["count", "sum"]).reset_index()
         spend["Spent (Cr)"] = spend["sum"] / 100
         st.dataframe(spend[["team", "count", "Spent (Cr)"]].rename(columns={"team": "Team", "count": "Players bought"}), hide_index=True, width="stretch")
+        log = log.sort_values("id").reset_index(drop=True); log.insert(0, "#", range(1, len(log) + 1)); log = log.drop(columns="id").iloc[::-1]
         log["price"] = log["price"].map(E.cr); st.dataframe(log, hide_index=True, width="stretch")
         if st.button("↩ Undo last sale"):
             u = db.undo_last(); ss.pop("fx", None); st.toast(f"Reverted {u['name']}"); st.rerun()

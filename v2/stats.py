@@ -10,6 +10,9 @@ OVERRIDES = "data/name_overrides.csv"
 REVIEW = "data/stats_match_review.csv"
 SUM = ["matches", "bat_runs", "bat_balls", "outs", "fours", "sixes", "bowl_runs", "wkts",
        "death_bat_balls", "overs_bowled"]
+EXTRA = ["pp_bat_runs", "pp_bat_balls", "death_bat_runs", "bowl_balls", "dots", "pp_runs", "pp_balls", "death_runs", "death_balls"]   # raw counts (newer build_stats.py)
+VENUE_STATS = "data/player_venue_stats.csv"
+VENUE_PROFILE = "data/venue_profile.csv"
 COMMON_SURNAME = 5
 FORM_MIN, FORM_MAX = -4, 8
 TEAM_KEY = {"CSK": "chennai", "DC": "delhi", "GT": "gujarat", "KKR": "kolkata", "LSG": "lucknow", "MI": "mumbai",
@@ -43,18 +46,25 @@ def load(_stamp=None):
     if not os.path.exists(STATS): return {}
     df = pd.read_csv(STATS)
     if df.empty: return {}
-    for c in SUM: df[c] = pd.to_numeric(df[c], errors="coerce").fillna(0)
+    raw = all(c in df.columns for c in EXTRA)
+    for c in EXTRA:
+        if c not in df: df[c] = 0
+    for c in SUM + EXTRA: df[c] = pd.to_numeric(df[c], errors="coerce").fillna(0)
+    SUMX = SUM + EXTRA
     if "team" not in df: df["team"] = ""
     df["team"] = df["team"].fillna("").astype(str)
-    total = df.groupby(["player_id", "player"], as_index=False)[SUM].sum()
+    total = df.groupby(["player_id", "player"], as_index=False)[SUMX].sum()
     comps, teams, seasons = {}, {}, {}
     for (pid, comp), g in df.groupby(["player_id", "comp"]):
-        comps.setdefault(pid, {})[comp] = g[SUM].sum()
+        comps.setdefault(pid, {})[comp] = g[SUMX].sum()
     for pid, g in df.groupby("player_id"):
         teams[pid] = {t for t in g["team"] if t}
         seasons[pid] = sorted(set(g["season"].astype(str)))
+    tseason = {}
+    for pid, team, season, comp in df[["player_id", "team", "season", "comp"]].itertuples(index=False):
+        if team: tseason.setdefault(pid, []).append((team, int(re.match(r"\d{4}", str(season)).group()) if re.match(r"\d{4}", str(season)) else 0, comp))
     idx = {r["player_id"]: dict(name=r["player"], tot=r, comps=comps.get(r["player_id"], {}),
-                                teams=teams.get(r["player_id"], set()), seasons=seasons.get(r["player_id"], []))
+                                teams=teams.get(r["player_id"], set()), seasons=seasons.get(r["player_id"], []), tseason=tseason.get(r["player_id"], []))
            for _, r in total.iterrows()}
     by_key, by_name, sur = {}, {}, {}
     for pid, d in idx.items():
@@ -64,7 +74,108 @@ def load(_stamp=None):
     if os.path.exists(OVERRIDES):
         for _, r in pd.read_csv(OVERRIDES).iterrows():
             ov[" ".join(_norm(r["pool_name"]))] = " ".join(_norm(r["cricsheet_name"]))
-    return dict(idx=idx, by_key=by_key, by_name=by_name, ov=ov, sur=sur, names=list(by_name))
+    S = dict(idx=idx, by_key=by_key, by_name=by_name, ov=ov, sur=sur, names=list(by_name), raw=raw, bm=_benchmarks(total) if raw else {}, ven={}, vprof={})
+    if os.path.exists(VENUE_STATS) and os.path.exists(VENUE_PROFILE):
+        vp = pd.read_csv(VENUE_PROFILE); S["vprof"] = {r["venue"]: r["pitch"] for _, r in vp.iterrows()}
+        vs = pd.read_csv(VENUE_STATS)
+        for pid, g in vs.groupby("player_id"): S["ven"][pid] = g.to_dict("records")
+    return S
+
+
+# ---------------------------------------------------------------- skills & pitches (the 'dossier' on one player)
+def _benchmarks(total):
+    """Sorted arrays of every player's rate, so a number can be turned into 'top x% of players'."""
+    t = total; bm = {}
+    b = t[t.bat_balls >= 100]
+    bm["pp_sr"] = np.sort((b[b.pp_bat_balls >= 40].pp_bat_runs / b[b.pp_bat_balls >= 40].pp_bat_balls * 100).values)
+    bm["death_sr"] = np.sort((b[b.death_bat_balls >= 30].death_bat_runs / b[b.death_bat_balls >= 30].death_bat_balls * 100).values)
+    bm["six"] = np.sort((b.sixes / b.bat_balls * 100).values)
+    bm["sr"] = np.sort((b.bat_runs / b.bat_balls * 100).values)
+    w = t[t.bowl_balls >= 60]
+    bm["econ"] = np.sort((w.bowl_runs / w.bowl_balls * 6).values)
+    bm["dot"] = np.sort((w.dots / w.bowl_balls * 100).values)
+    bm["w4"] = np.sort((w.wkts / (w.bowl_balls / 6) * 4).values)
+    q = w[w.pp_balls >= 24]; bm["pp_econ"] = np.sort((q.pp_runs / q.pp_balls * 6).values)
+    d = w[w.death_balls >= 24]; bm["death_econ"] = np.sort((d.death_runs / d.death_balls * 6).values)
+    return bm
+
+
+def _top(arr, x, lower_is_better=False):
+    """Share of players this player beats (0..1)."""
+    if len(arr) < 20: return None
+    r = float(np.searchsorted(arr, x, side="right")) / len(arr)
+    return 1 - r if lower_is_better else r
+
+
+def skills(S, pid):
+    """-> [(tone, text)]: what he is good at / weak at, from ball-by-ball splits vs all players in the data. Needs the newer build_stats.py."""
+    if not S or pid is None: return []
+    if not S.get("raw"): return [("warn", "Skill splits need the newer data: re-run  python scripts/build_stats.py  once.")]
+    t = S["idx"][pid]["tot"]; bm = S["bm"]; out = []
+
+    def add(p, good_txt, bad_txt, detail):
+        if p is None: return
+        if p >= 0.75: out.append((p, "good", f"{good_txt} - {detail} (better than {p:.0%} of players)"))
+        elif p <= 0.25: out.append((1 - p, "warn", f"{bad_txt} - {detail} (only better than {p:.0%})"))
+    if t["bat_balls"] >= 100:
+        if t["pp_bat_balls"] >= 40:
+            sr = t["pp_bat_runs"] / t["pp_bat_balls"] * 100; add(_top(bm["pp_sr"], sr), "Powerplay hitter", "Slow in the powerplay", f"SR {sr:.0f} in {int(t['pp_bat_balls'])} balls")
+        if t["death_bat_balls"] >= 30:
+            sr = t["death_bat_runs"] / t["death_bat_balls"] * 100; add(_top(bm["death_sr"], sr), "Death-overs finisher", "Struggles to finish", f"SR {sr:.0f} in {int(t['death_bat_balls'])} balls")
+        six = t["sixes"] / t["bat_balls"] * 100; add(_top(bm["six"], six), "Big hitter", "Few sixes", f"{six:.1f} sixes per 100 balls")
+    if t["bowl_balls"] >= 60:
+        e = t["bowl_runs"] / t["bowl_balls"] * 6; add(_top(bm["econ"], e, True), "Economical bowler", "Expensive bowler", f"economy {e:.1f} over {t['bowl_balls'] / 6:.0f} overs")
+        w4 = t["wkts"] / (t["bowl_balls"] / 6) * 4; add(_top(bm["w4"], w4), "Wicket-taker", "Few wickets", f"{w4:.1f} wkts per 4 overs")
+        dt = t["dots"] / t["bowl_balls"] * 100; add(_top(bm["dot"], dt), "Dot-ball bowler", "Gives away singles easily", f"{dt:.0f}% dot balls")
+        if t["pp_balls"] >= 24:
+            pe = t["pp_runs"] / t["pp_balls"] * 6; add(_top(bm["pp_econ"], pe, True), "Powerplay bowler", "Costly in the powerplay", f"economy {pe:.1f} in {int(t['pp_balls'])} balls")
+        if t["death_balls"] >= 24:
+            de = t["death_runs"] / t["death_balls"] * 6; add(_top(bm["death_econ"], de, True), "Death-overs bowler", "Leaks runs at the death", f"economy {de:.1f} in {int(t['death_balls'])} balls")
+    out.sort(key=lambda x: -x[0])
+    good = [(k, s) for _, k, s in out if k == "good"][:4]; bad = [(k, s) for _, k, s in out if k == "warn"][:2]
+    return good + bad
+
+
+def pitch_lines(S, pid):
+    """-> [(tone, text)] how he performs on high-scoring vs low-scoring/slow grounds (2024+ T20 data in the files you built)."""
+    if not S or pid is None: return []
+    if not S.get("ven"): return [("warn", "Pitch records need the newer data: re-run  python scripts/build_stats.py  once.")]
+    rows = S["ven"].get(pid, []); tiers = {}
+    for r in rows:
+        k = S["vprof"].get(r["venue"], "unrated (few matches)")
+        a = tiers.setdefault(k, dict(runs=0, balls=0, outs=0, bruns=0, bballs=0, wk=0, m=0))
+        a["runs"] += r["bat_runs"]; a["balls"] += r["bat_balls"]; a["outs"] += r["outs"]; a["bruns"] += r["bowl_runs"]; a["bballs"] += r["bowl_balls"]; a["wk"] += r["wkts"]; a["m"] += r["matches"]
+    out = []
+    hi, lo = tiers.get("high-scoring"), tiers.get("low-scoring / slow")
+
+    def bat(a): return a["runs"] / a["balls"] * 100 if a and a["balls"] >= 40 else None
+
+    def bowl(a): return a["bruns"] / a["bballs"] * 6 if a and a["bballs"] >= 36 else None
+    sh, sl = bat(hi), bat(lo)
+    if sh and sl:
+        out.append(("good" if sh - sl >= 15 else "warn" if sl - sh >= 15 else "info", f"Batting: SR {sh:.0f} on high-scoring grounds vs {sl:.0f} on low-scoring/slow ones" +
+                    (" - thrives on true, fast pitches." if sh - sl >= 15 else " - copes better than most on slow, turning pitches." if sl - sh >= 15 else " - steady across pitch types.")))
+    elif sh or sl: out.append(("info", f"Batting SR {sh or sl:.0f} on {'high-scoring' if sh else 'low-scoring / slow'} grounds (too little on the other type to compare)."))
+    eh, el = bowl(hi), bowl(lo)
+    if eh and el:
+        out.append(("good" if eh - el >= 1.0 else "warn" if el - eh >= 1.0 else "info", f"Bowling: economy {eh:.1f} on high-scoring grounds vs {el:.1f} on low-scoring/slow ones" +
+                    (" - holds his line even on flat pitches." if el - eh >= 1.0 else " - better on helpful pitches (slow/low-scoring)." if eh - el >= 1.0 else " - steady across pitch types.")))
+    elif eh or el: out.append(("info", f"Bowling economy {eh or el:.1f} on {'high-scoring' if eh else 'low-scoring / slow'} grounds (too little on the other type to compare)."))
+    return out
+
+
+def ground_record(S, pid, pattern):
+    """His record at venues whose name matches `pattern` (regex, case-insensitive), e.g. a franchise's home ground. -> (text|None)."""
+    if not S or pid is None or not pattern: return None
+    rx = re.compile(pattern, re.I); a = dict(m=0, runs=0, balls=0, outs=0, bruns=0, bballs=0, wk=0)
+    for r in S.get("ven", {}).get(pid, []):
+        if rx.search(r["venue"]):
+            a["m"] += r["matches"]; a["runs"] += r["bat_runs"]; a["balls"] += r["bat_balls"]; a["outs"] += r["outs"]; a["bruns"] += r["bowl_runs"]; a["bballs"] += r["bowl_balls"]; a["wk"] += r["wkts"]
+    if a["m"] == 0: return None
+    bits = []
+    if a["balls"] >= 20: bits.append(f"{a['runs']} runs at SR {a['runs'] / a['balls'] * 100:.0f}" + (f", avg {a['runs'] / a['outs']:.0f}" if a["outs"] else ""))
+    if a["bballs"] >= 12: bits.append(f"{a['wk']} wkts, economy {a['bruns'] / a['bballs'] * 6:.1f}")
+    return f"{a['m']} match(es) there since 2024: " + ("; ".join(bits) if bits else "too little to judge")
 
 
 def _team_ok(cand_teams, hints):

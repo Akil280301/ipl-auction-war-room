@@ -30,7 +30,7 @@ def init():
         except sqlite3.OperationalError: pass
         row = c.execute("SELECT v FROM meta WHERE k='schema'").fetchone()
         if not row or row[0] != SCHEMA:             # first run of this version: seed purses + retained squads once
-            c.execute("DELETE FROM sales"); c.execute("DELETE FROM squad WHERE source IN ('sale','retained')")
+            c.execute("DELETE FROM sales"); c.execute("DELETE FROM sqlite_sequence WHERE name='sales'"); c.execute("DELETE FROM squad WHERE source IN ('sale','retained')")
             c.execute("UPDATE players SET status='pending'")
             _seed(c, _adjusted(_seed_rows())); _load_squads(c)
             c.execute("INSERT OR REPLACE INTO meta VALUES('schema',?)", (SCHEMA,))
@@ -63,7 +63,8 @@ def _seed(c, rows):
 def reset_baseline(rows=None):
     """Wipe mock-auction state (sales, bought players) and restore baseline purses/squads."""
     with conn() as c:
-        c.execute("DELETE FROM sales"); c.execute("DELETE FROM squad WHERE source='sale'"); c.execute("UPDATE players SET status='pending'")
+        c.execute("DELETE FROM sales"); c.execute("DELETE FROM sqlite_sequence WHERE name='sales'")      # next sale is #1 again
+        c.execute("DELETE FROM squad WHERE source='sale'"); c.execute("UPDATE players SET status='pending'")
         _seed(c, rows or _adjusted(_seed_rows()))
 
 def get_teams():
@@ -123,6 +124,7 @@ def undo_last():
         c.execute(f"UPDATE teams SET purse=purse+?,squad=squad-1,overseas=overseas-?,{col}={col}-1 WHERE code=?", (s["price"], p["overseas"], s["team"]))
         c.execute("UPDATE players SET status='pending' WHERE id=?", (s["player_id"],))
         c.execute("DELETE FROM sales WHERE id=?", (s["id"],))
+        c.execute("UPDATE sqlite_sequence SET seq=(SELECT COALESCE(MAX(id),0) FROM sales) WHERE name='sales'")   # numbering continues from the last kept sale
         c.execute("DELETE FROM squad WHERE id=(SELECT MAX(id) FROM squad WHERE team=? AND name=? AND source='sale')", (s["team"], p["name"]))
         return dict(s) | {"name": p["name"]}
 

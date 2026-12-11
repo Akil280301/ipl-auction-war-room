@@ -113,7 +113,7 @@ def market_heat(W):
         if fv > 0: ratios.append(s["price"] / fv)
     if not ratios: return 1.0
     n = len(ratios); h = float(np.median(ratios))
-    return round(clamp(1 + (h - 1) * n / (n + 4), 0.8, 1.5), 3)
+    return round(clamp(1 + (h - 1) * n / (n + 4), 0.5, 1.5), 3)
 
 
 # ---------------------------------------------------------------- need / fit / price
@@ -340,6 +340,9 @@ def backup_table(W, code):
     return rows
 
 
+RISK = {"None": 0, "Low": 1, "Medium": 3, "High": 4}
+
+
 def cover(W, p, n=3):
     """Replacements if p is unavailable: same role (and pace/spin kind), healthy, still in the pool - with proof badges."""
     def kind(x):
@@ -347,7 +350,11 @@ def cover(W, p, n=3):
         st = x.get("style") or ""
         return "pace" if re.search(r"Fast|Medium", st) else "spin" if re.search(r"Spin|Orthodox|Unorthodox", st) else ""
     c = sorted([x for x in W.pool if x["id"] != p["id"] and x["status"] == "pending" and x["role"] == p["role"] and kind(x) == kind(p)
-                and (x.get("inj") or "None") in ("None", "Low") and (x.get("ashes") or "None") != "High"], key=lambda x: -x["rating"])
+                and kind(x) == kind(p)], key=lambda x: -x["rating"])
+    def risk(x): return RISK.get(x.get("inj") or "None", 0) + RISK.get(x.get("ashes") or "None", 0)
+    for limit in (0, 1, 2):                      # strict first: nobody with any flag; relax only if too few healthy backups exist
+        ok = [x for x in c if risk(x) <= limit and not (limit == 0 and x.get("avail_note"))]
+        if len(ok) >= n or limit == 2: c = ok; break
     top = c[:n - 1]; ind = next((x for x in c if not x["overseas"]), None)
     return top + [ind] if ind and ind not in top else c[:n]
 

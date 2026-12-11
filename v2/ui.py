@@ -73,7 +73,7 @@ h1,h2,h3{letter-spacing:-.01em} h3{margin-top:.4rem}
 .verdict.go{background:rgba(34,197,94,.16);border:1px solid rgba(34,197,94,.5)}.verdict.stretch{background:rgba(245,158,11,.16);border:1px solid rgba(245,158,11,.5)}
 .verdict.stop{background:rgba(239,68,68,.16);border:1px solid rgba(239,68,68,.5)}
 .nav button{white-space:nowrap}.deck{font-size:.8rem}
-.why li{margin:.15rem 0}
+.why{list-style:none;padding:0;margin:.2rem 0 .4rem}.why li{margin:0;padding:.35rem 0;border-bottom:1px solid rgba(255,255,255,.07);line-height:1.35}.why li:last-child{border-bottom:0}.dl{font-size:.85rem;margin:.25rem 0;line-height:1.35}
 div[data-testid="stRadio"] > div{gap:.35rem;flex-wrap:wrap}
 div[data-testid="stRadio"] label{background:var(--card);border:1px solid var(--line);padding:.3rem .8rem;border-radius:999px}
 div[data-testid="stRadio"] label:has(input:checked){background:var(--team);color:var(--on);border-color:transparent}

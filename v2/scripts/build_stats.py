@@ -16,6 +16,7 @@ import argparse, csv, io, json, os, re, sys, zipfile
 from collections import defaultdict
 
 BASE = "https://cricsheet.org/downloads/"
+REFRESH = False
 # keyword -> candidate zip file names (first one that downloads wins)
 COMPS = {
     "smat": ["sma_male_json.zip", "sma_json.zip"],
@@ -38,6 +39,11 @@ def download(comp, outdir):
     os.makedirs(outdir, exist_ok=True)
     # 1) try to discover the real link on the downloads page
     cands = list(COMPS[comp])
+    if not REFRESH:                                   # reuse a zip downloaded earlier (use --refresh to re-download)
+        for name in dict.fromkeys(cands):
+            p = os.path.join(outdir, name)
+            if os.path.exists(p) and os.path.getsize(p) > 1000:
+                print(f"  using cached {name}"); return p
     try:
         html = requests.get(BASE, timeout=60).text
         found = re.findall(r'href="(?:/downloads/)?([A-Za-z0-9_]+_json\.zip)"', html)
@@ -91,6 +97,8 @@ def process(match, comp, rows, min_year):
     if info.get("gender", "male") != "male":
         return
     season = str(info.get("season", dates[0][:4]))
+    venue = (info.get("venue") or "").strip()
+    inn_tot = []
     reg = info.get("registry", {}).get("people", {})
     played = set()
     for team, plist in info.get("players", {}).items():
@@ -106,6 +114,7 @@ def process(match, comp, rows, min_year):
     for inn in match.get("innings", []):
         if inn.get("super_over"):
             continue
+        tot_now = 0
         for ov in inn.get("overs", []):
             o = ov["over"]
             for d in ov["deliveries"]:
@@ -113,10 +122,12 @@ def process(match, comp, rows, min_year):
                 ex = d.get("extras", {})
                 wide, nb = "wides" in ex, "noballs" in ex
                 runs_b = d["runs"]["batter"]
-                total = d["runs"]["total"]
+                total = d["runs"]["total"]; tot_now += total
                 bat = rows[(reg.get(b, b), comp, season)]
                 names[(reg.get(b, b), comp, season)] = b
                 bat["bat_runs"] += runs_b
+                if venue:
+                    vb = VEN[(reg.get(b, b), venue)]; vb["bat_runs"] += runs_b; vb["bat_balls"] += 0 if wide else 1; VNAME[reg.get(b, b)] = b
                 if not wide:
                     bat["bat_balls"] += 1
                 if runs_b == 4: bat["fours"] += 1
@@ -132,6 +143,8 @@ def process(match, comp, rows, min_year):
                 # bowler is charged runs except byes/legbyes
                 conceded = total - ex.get("byes", 0) - ex.get("legbyes", 0)
                 bowl["bowl_runs"] += conceded
+                if venue:
+                    vw = VEN[(reg.get(bw, bw), venue)]; vw["bowl_runs"] += conceded; vw["bowl_balls"] += 0 if (wide or nb) else 1; VNAME[reg.get(bw, bw)] = bw
                 if not wide and not nb:
                     bowl["bowl_balls"] += 1
                     if total == 0: bowl["dots"] += 1
@@ -145,14 +158,20 @@ def process(match, comp, rows, min_year):
                     po = rows[(reg.get(w["player_out"], w["player_out"]), comp, season)]
                     names[(reg.get(w["player_out"], w["player_out"]), comp, season)] = w["player_out"]
                     po["outs"] += 1
+                    if venue: VEN[(reg.get(w["player_out"], w["player_out"]), venue)]["outs"] += 1
                     if w["kind"] not in ("run out", "retired hurt", "retired out",
                                          "obstructing the field"):
                         bowl["wkts"] += 1
+                        if venue: VEN[(reg.get(bw, bw), venue)]["wkts"] += 1
                         if o >= 15: bowl["death_wkts"] += 1
                         if o < 6: bowl["pp_wkts"] += 1
+        inn_tot.append(tot_now)
+    if venue and inn_tot:
+        VTOT[venue].append(inn_tot[0])
     team_of = {n: t for t, pl in info.get("players", {}).items() for n in pl}
     for name in played:
         pid = reg.get(name, name)
+        if venue: VEN[(pid, venue)]["matches"] += 1; VNAME[pid] = name
         rows[(pid, comp, season)]["matches"] += 1
         names[(pid, comp, season)] = name
         TEAMS[(pid, comp, season)] = team_of.get(name, "")
@@ -162,6 +181,9 @@ def process(match, comp, rows, min_year):
 
 
 NAMES = {}
+VEN = defaultdict(new_row)      # (player_id, venue) -> batting/bowling totals at that ground
+VNAME = {}
+VTOT = defaultdict(list)        # venue -> first-innings totals
 TEAMS = {}
 
 
@@ -186,8 +208,42 @@ def finish(key, r):
         "dot_pct": div(r["dots"], r["bowl_balls"], 100),
         "pp_econ": div(r["pp_runs"], r["pp_balls"], 6), "pp_wkts": int(r["pp_wkts"]),
         "death_econ": div(r["death_runs"], r["death_balls"], 6), "death_wkts": int(r["death_wkts"]),
+        # raw counts (let the app compute skill percentiles and sample sizes)
+        "pp_bat_runs": int(r["pp_bat_runs"]), "pp_bat_balls": int(r["pp_bat_balls"]), "death_bat_runs": int(r["death_bat_runs"]),
+        "bowl_balls": int(r["bowl_balls"]), "dots": int(r["dots"]), "pp_runs": int(r["pp_runs"]), "pp_balls": int(r["pp_balls"]),
+        "death_runs": int(r["death_runs"]), "death_balls": int(r["death_balls"]),
     }
     return out
+
+
+def write_venues(out):
+    """Ground-by-ground records + a pitch-type tag per venue (from average first-innings score, 2024+ matches in the chosen competitions)."""
+    import statistics
+    prof = []
+    for v, t in VTOT.items():
+        prof.append(dict(venue=v, matches=len(t), avg_first_inns=round(sum(t) / len(t), 1)))
+    big = sorted(p["avg_first_inns"] for p in prof if p["matches"] >= 5)
+    if len(big) >= 8:
+        lo, hi = big[len(big) // 4], big[(3 * len(big)) // 4]
+    else:
+        lo, hi = 150, 175
+    for p in prof:
+        p["pitch"] = "unrated (few matches)" if p["matches"] < 5 else "high-scoring" if p["avg_first_inns"] >= hi else "low-scoring / slow" if p["avg_first_inns"] <= lo else "balanced"
+    prof.sort(key=lambda p: -p["matches"])
+    f1 = os.path.join(out, "venue_profile.csv")
+    with open(f1, "w", newline="", encoding="utf-8") as f:
+        w = csv.DictWriter(f, fieldnames=["venue", "matches", "avg_first_inns", "pitch"]); w.writeheader(); w.writerows(prof)
+    print("wrote", f1, len(prof), "venues (high-scoring >=", hi, ", low-scoring <=", lo, ")")
+    rows = []
+    for (pid, v), r in VEN.items():
+        if r["matches"] > 0:
+            rows.append(dict(player_id=pid, player=VNAME.get(pid, ""), venue=v, matches=int(r["matches"]), bat_runs=int(r["bat_runs"]), bat_balls=int(r["bat_balls"]),
+                             outs=int(r["outs"]), bowl_runs=int(r["bowl_runs"]), bowl_balls=int(r["bowl_balls"]), wkts=int(r["wkts"])))
+    rows.sort(key=lambda x: (x["player"], x["venue"]))
+    f2 = os.path.join(out, "player_venue_stats.csv")
+    with open(f2, "w", newline="", encoding="utf-8") as f:
+        w = csv.DictWriter(f, fieldnames=list(rows[0].keys())); w.writeheader(); w.writerows(rows)
+    print("wrote", f2, len(rows), "rows")
 
 
 def main():
@@ -197,7 +253,9 @@ def main():
     ap.add_argument("--cache", default="cricsheet_cache")
     ap.add_argument("--local-dir", help="folder with already-downloaded zips or unzipped json (named by comp, e.g. smat/)")
     ap.add_argument("--out", default="data")
+    ap.add_argument("--refresh", action="store_true", help="re-download zips even if they are already in the cache folder")
     a = ap.parse_args()
+    global REFRESH; REFRESH = a.refresh
 
     rows = defaultdict(new_row)
     for comp in a.comps:
@@ -246,6 +304,7 @@ def main():
         w = csv.DictWriter(f, fieldnames=list(comb[0].keys()))
         w.writeheader(); w.writerows(comb)
     print("wrote", p2, len(comb), "rows")
+    write_venues(a.out)
 
 
 if __name__ == "__main__":

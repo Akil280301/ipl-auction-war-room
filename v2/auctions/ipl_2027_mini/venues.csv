@@ -1,11 +1,11 @@
-team,ground,lean,note
-CSK,MA Chidambaram Stadium (Chepauk),spin,slower surface that grips - spinners and cutters are valuable
-DC,Arun Jaitley Stadium,spin,slow low-bounce pitch in recent seasons
-GT,Narendra Modi Stadium,balanced,big ground; both pace and spin work
-KKR,Eden Gardens,balanced,
-LSG,BRS ABV Ekana Stadium,spin,slow surface - spin and change-ups help
-MI,Wankhede Stadium,pace,true bounce and swing early; short boundaries punish bad death bowling
-PBKS,Mullanpur (New Chandigarh),pace,pace/bounce lean - verify
-RCB,M Chinnaswamy Stadium,balanced,small ground - death-over skill and variations matter most
-RR,Sawai Mansingh Stadium,balanced,
-SRH,Rajiv Gandhi Stadium (Uppal),balanced,high-scoring - batting depth and yorker specialists matter
+team,ground,lean,note,keyword
+CSK,MA Chidambaram Stadium (Chepauk),spin,slower surface that grips - spinners and cutters are valuable,Chidambaram
+DC,Arun Jaitley Stadium,spin,slow low-bounce pitch in recent seasons,Arun Jaitley|Feroz Shah Kotla
+GT,Narendra Modi Stadium,balanced,big ground; both pace and spin work,Narendra Modi
+KKR,Eden Gardens,balanced,,Eden Gardens
+LSG,BRS ABV Ekana Stadium,spin,slow surface - spin and change-ups help,Ekana
+MI,Wankhede Stadium,pace,true bounce and swing early; short boundaries punish bad death bowling,Wankhede
+PBKS,Mullanpur (New Chandigarh),pace,pace/bounce lean - verify,Mullanpur|Maharaja Yadavindra|Mohali|Punjab Cricket
+RCB,M Chinnaswamy Stadium,balanced,small ground - death-over skill and variations matter most,Chinnaswamy
+RR,Sawai Mansingh Stadium,balanced,,Sawai Mansingh
+SRH,Rajiv Gandhi Stadium (Uppal),balanced,high-scoring - batting depth and yorker specialists matter,Rajiv Gandhi

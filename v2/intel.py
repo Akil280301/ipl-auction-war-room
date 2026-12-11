@@ -20,16 +20,19 @@ def _csv(path):
 
 
 def data():
-    ps = _paths(); k = (config.get()["slug"],) + tuple(os.stat(p).st_mtime_ns if os.path.exists(p) else 0 for p in ps)
+    ps = _paths() + [os.path.join("data", "coach_stints.csv")]; k = (config.get()["slug"],) + tuple(os.stat(p).st_mtime_ns if os.path.exists(p) else 0 for p in ps)
     if _C.get("k") != k:
-        st, ca, le, li, ve, sq, hi = (_csv(p) for p in ps)
+        st, ca, le, li, ve, sq, hi = (_csv(p) for p in ps[:7])
         _C.update(k=k, staff={t: g.to_dict("records") for t, g in st.groupby("team")} if len(st) else {},
                   caps={r["team"]: r for r in ca.to_dict("records")} if len(ca) else {},
                   lead={_n(r["name"]): r["tag"] for r in le.to_dict("records")} if len(le) else {},
                   links=li.to_dict("records") if len(li) else [], venue={r["team"]: r for r in ve.to_dict("records")} if len(ve) else {},
                   stype={(r["team"], r["name"]): r.get("type", "") for r in sq.to_dict("records")} if len(sq) else {},
-                  hist=hi.to_dict("records") if len(hi) else [])
+                  hist=hi.to_dict("records") if len(hi) else [], stints=_csv(os.path.join("data", "coach_stints.csv")).to_dict("records"))
     return _C
+
+
+GENERIC = {"batter", "young", "young batter", "pace", "spin", "bowling", "confidence", "franchise-building", "fearless", "opener", "action fix"}
 
 
 def style_info(style):
@@ -79,9 +82,9 @@ def coach_links(p, code, W=None):
         where = f'{h["org"]}, {h["period"]}'
         if _n(h["player"]) == pn:
             out.append((1.0, f'COACHED HIM BEFORE - {h["coach"]} at {where}: {h["evidence"]}{src}', "direct")); continue
-        ov = rt & tags - {"batter", "young"}                    # generic tags alone are too weak to count
+        ov = (rt & tags) - GENERIC                              # generic tags alone ('pace', 'batter'...) are too weak to count
         ov2 = rt & tags
-        if ov or (len(ov2) >= 2):
+        if ov:
             w = 1.0 if "Head" in names[cn]["role"] else 0.8 if "owling" in names[cn]["role"] or "entor" in names[cn]["role"] else 0.6
             out.append((round(min(0.7, 0.3 + 0.12 * len(ov2)) * w, 2), f'PATTERN - {h["coach"]} at {where}, similar player{(" (" + h["player"] + ")") if h["player"] else " type"}: {h["evidence"]}{src}', "pattern"))
     got = {_n(t.split(" - ")[1].split(" at ")[0]) for _, t, k in out if " - " in t}
@@ -218,3 +221,65 @@ def spot_check(W, p, me, fits):
         else: lines.append(("good", f'Overseas XI: {len(ov_ahead)} proven overseas ahead - room for him among the 4.'))
     if t["squad"] + 1 < E.MIN_SQUAD: lines.append(("warn", f'Still {E.MIN_SQUAD - t["squad"] - 1} short of the 18 minimum after this buy.'))
     return dict(ok=ok, lines=lines, ahead=ahead)
+
+
+# ---------------------------------------------------------------- one-player dossier
+def _year(x):
+    m = re.match(r"\d{4}", str(x)); return int(m.group()) if m else 0
+
+
+def shared_teams(p, code, S):
+    """Coaches of `code` who were at a team (franchise or country) this player played for, in the same years.
+    -> [(strength, text)]. Uses coach_stints.csv + the team/season rows in the stats file + his current IPL team."""
+    D = data(); staff = {_n(c["name"]): c for c in D["staff"].get(code, [])}; out = []
+    spells = list(S["idx"][p["pid"]].get("tseason", [])) if S and p.get("pid") in (S or {}).get("idx", {}) else []
+    cur = (p.get("ipl_team") or "")
+    import stats as ST
+    if cur: spells.append((ST.TEAM_KEY.get(cur, cur.lower()), 2026, "ipl"))
+    for s in D["stints"]:
+        if _n(s["coach"]) not in staff: continue
+        a, b = _year(s["from"]), (_year(s["to"]) or 2026); key = str(s["key"]).lower(); hit = []
+        for team, yr, comp in spells:
+            if key in str(team).lower() and a <= yr <= b: hit.append(yr)
+        if hit:
+            yrs = sorted(set(hit)); span = f"{yrs[0]}" if len(yrs) == 1 else f"{yrs[0]}-{yrs[-1]}"
+            out.append((0.9, f'Same team: {s["coach"]} was {s["role"]} at {s["org"]} ({s["from"]}-{s["to"] or "now"}) while {p["name"].split()[-1]} played there ({span}) - they know each other [{s["confidence"]}]'))
+    return out
+
+
+def staff_links(p, code):
+    """Softer but still real links between a player and a franchise's staff: same home country, and batting-side staff for a batter / bowling-side staff for a bowler.
+    -> [(strength, text, kind)]. kind: 'country' or 'role'."""
+    D = data(); out = []; tags, si = player_tags(p); role = p["role"]; surname = p["name"].split()[-1]
+    for c in D["staff"].get(code, []):
+        nat = str(c.get("nationality", "")); r = str(c.get("role", "")); spec = {x.strip() for x in str(c.get("speciality", "")).split(";") if x.strip()}
+        senior = any(k in r for k in ("Head", "Batting", "Bowling", "Mentor", "Director"))
+        if nat and _n(nat) == _n(p.get("country", "")) and senior:
+            out.append((0.6, f'Same country: {c["name"]} ({r}, {nat}) is a countryman of {surname} - knows his domestic and national set-up first-hand', "country"))
+        side = ("batting" in r.lower() and role in ("BAT", "WK", "AR")) or ("bowling" in r.lower() and role in ("BOWL", "AR"))
+        head = "Head" in r and True
+        shared = spec & tags
+        if role in ("BAT", "WK"): shared -= {"pace", "spin", "right-arm pace", "left-arm pace", "off spin", "leg spin", "left-arm spin"}
+        if role == "BOWL": shared -= {"batter", "opener", "left-hand batting", "young batter"}
+        if side or (head and shared):
+            why = f'; his own speciality ({", ".join(sorted(shared))}) matches {surname}' if shared else ""
+            out.append((0.5 if side else 0.4, f'{c["name"]} ({r}) works directly with {"batters" if role != "BOWL" else "bowlers"}{why}', "role"))
+        elif shared and senior:
+            out.append((0.3, f'{c["name"]} ({r}) is a specialist in {sorted(shared)[0]}, which is {surname}\'s type', "role"))
+    return out
+
+
+def player_dossier(p, S, W, me, others):
+    """Everything about ONE player for the Room page: coach links per team, skills, pitch record. Only computed for the selected player."""
+    import stats as ST
+    teams = [me] + [c for c in others if c != me]; coach = {}
+    for c in teams:
+        rows = [(s, t, k) for s, t, k in coach_links(p, c, W)] + [(s, t, "shared") for s, t in shared_teams(p, c, S)] + staff_links(p, c)
+        rows.sort(key=lambda x: -x[0]); coach[c] = rows
+    pid = p.get("pid"); D = data()
+    import advisor as A
+    need = {}
+    for c in teams:
+        nd = A.need_detail(W, c, p["role"]); need[c] = f'{c} has {nd["have"]} {p["role"]} vs a target of {nd["target"]} ({nd["score"]:.0%} need)' + (" - captaincy still open" if (data()["caps"].get(c, {}).get("status", "").lower() == "open" and p["role"] in ("BAT", "WK", "AR")) else "")
+    return dict(need=need, coach=coach, skills=ST.skills(S, pid), pitches=ST.pitch_lines(S, pid),
+                grounds={c: ST.ground_record(S, pid, (D["venue"].get(c) or {}).get("keyword")) for c in teams})
