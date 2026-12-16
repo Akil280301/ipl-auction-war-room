@@ -15,13 +15,13 @@
     "proven_matches": 15
   },
   "teams": [
-    {"code": "CSK", "name": "Chennai Super Kings", "purse": 2805, "squad": 19, "overseas": 6},
+    {"code": "CSK", "name": "Chennai Super Kings", "purse": 3405, "squad": 18, "overseas": 5},
     {"code": "DC", "name": "Delhi Capitals", "purse": 3950, "squad": 16, "overseas": 4},
-    {"code": "GT", "name": "Gujarat Titans", "purse": 875, "squad": 22, "overseas": 6},
+    {"code": "GT", "name": "Gujarat Titans", "purse": 905, "squad": 22, "overseas": 6},
     {"code": "KKR", "name": "Kolkata Knight Riders", "purse": 4165, "squad": 17, "overseas": 5},
-    {"code": "LSG", "name": "Lucknow Super Giants", "purse": 4745, "squad": 18, "overseas": 5},
+    {"code": "LSG", "name": "Lucknow Super Giants", "purse": 5085, "squad": 17, "overseas": 4},
     {"code": "MI", "name": "Mumbai Indians", "purse": 3025, "squad": 16, "overseas": 6},
-    {"code": "PBKS", "name": "Punjab Kings", "purse": 1860, "squad": 19, "overseas": 6},
+    {"code": "PBKS", "name": "Punjab Kings", "purse": 2460, "squad": 18, "overseas": 5},
     {"code": "RCB", "name": "Royal Challengers Bengaluru", "purse": 1415, "squad": 20, "overseas": 7},
     {"code": "RR", "name": "Rajasthan Royals", "purse": 2705, "squad": 19, "overseas": 5},
     {"code": "SRH", "name": "Sunrisers Hyderabad", "purse": 4015, "squad": 18, "overseas": 5}
