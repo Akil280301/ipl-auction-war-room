@@ -38,8 +38,15 @@ def reserve_needed(t): return max(0, MIN_SQUAD - (t["squad"] + 1)) * MIN_BASE
 
 def safe_max(t, overseas):
     cap = t["purse"] - reserve_needed(t)
-    if overseas and OVERSEAS_CAP: cap = min(cap, OVERSEAS_CAP)
+    if overseas and OVERSEAS_CAP: cap = min(cap, OVERSEAS_CAP)     # advice only: money above the fee cap is dead money (goes to the board), so the model never recommends it
     return max(cap, 0)
+
+
+def split_fee(p, price):
+    """(paid to the player, paid to the board). Overseas players are paid at most OVERSEAS_CAP; the excess of the winning bid goes to the board
+    (BCCI player-welfare fund) but is STILL deducted from the buying team's purse."""
+    if p["overseas"] and OVERSEAS_CAP and price > OVERSEAS_CAP: return OVERSEAS_CAP, price - OVERSEAS_CAP
+    return price, 0
 
 def can_take(t, p): return t["squad"] < MAX_SQUAD and not (p["overseas"] and t["overseas"] >= MAX_OVERSEAS)
 
@@ -50,7 +57,6 @@ def validate(t, p, price, strict_reserve=True):
     if p["overseas"] and t["overseas"] >= MAX_OVERSEAS: e.append(f"{t['code']} already has {MAX_OVERSEAS} overseas players.")
     if price < p["base"]: e.append(f"Below base price ({cr(p['base'])}).")
     if price % TICK: e.append(f"Bid must be a multiple of {TICK} lakh.")
-    if p["overseas"] and OVERSEAS_CAP and price > OVERSEAS_CAP: e.append(f"Overseas fee cap is {cr(OVERSEAS_CAP)}.")
     if price > t["purse"]: e.append(f"Exceeds purse ({cr(t['purse'])}).")
     elif strict_reserve and price > t["purse"] - reserve_needed(t):
         e.append(f"Would leave too little to reach {MIN_SQUAD} players (need {cr(reserve_needed(t))} reserve).")

@@ -1,0 +1,20 @@
+check,bad_rows,status,run_at
+"season stats: duplicate (player, comp, season)",0,PASS,2026-12-26T11:44:00
+season stats: negative counts,0,PASS,2026-12-26T11:44:00
+season stats: more runs than possible (>6/ball avg),0,PASS,2026-12-26T11:44:00
+pool: duplicate player names,0,PASS,2026-12-26T11:44:00
+pool: missing country or role,0,PASS,2026-12-26T11:44:00
+pool: base price not positive,0,PASS,2026-12-26T11:44:00
+squads: unknown team code,0,PASS,2026-12-26T11:44:00
+squads: duplicate player in one team,0,PASS,2026-12-26T11:44:00
+squads: player also in unsold pool,0,PASS,2026-12-26T11:44:00
+CSK: squad file count equals official 18,0,PASS,2026-12-26T11:44:00
+DC: squad file count equals official 16,0,PASS,2026-12-26T11:44:00
+GT: squad file count equals official 22,0,PASS,2026-12-26T11:44:00
+KKR: squad file count equals official 17,0,PASS,2026-12-26T11:44:00
+LSG: squad file count equals official 17,1,FAIL,2026-12-26T11:44:00
+MI: squad file count equals official 16,0,PASS,2026-12-26T11:44:00
+PBKS: squad file count equals official 18,0,PASS,2026-12-26T11:44:00
+RCB: squad file count equals official 20,0,PASS,2026-12-26T11:44:00
+RR: squad file count equals official 19,0,PASS,2026-12-26T11:44:00
+SRH: squad file count equals official 18,0,PASS,2026-12-26T11:44:00

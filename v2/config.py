@@ -7,7 +7,7 @@ import json, os
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 AUCTIONS = os.path.join(ROOT, "auctions")
-DEFAULT_RULES = dict(min_squad=18, max_squad=25, max_overseas=8, overseas_fee_cap=1800, min_base=30, tick=5, value_ceiling=1800, base_size=22,
+DEFAULT_RULES = dict(min_squad=18, max_squad=25, max_overseas=8, overseas_fee_cap=1800, home_country="India", min_base=30, tick=5, value_ceiling=1800, base_size=22,
                      role_targets={"BAT": 6, "WK": 3, "AR": 5, "BOWL": 8}, proven_targets={"BAT": 4, "WK": 2, "AR": 3, "BOWL": 5}, proven_matches=15)
 _cfg = {}
 
@@ -38,6 +38,12 @@ def get():
         _cfg.clear(); _cfg.update(slug=slug, dir=d, name=j.get("name", slug), league=j.get("league", ""), date=j.get("date", ""), venue=j.get("venue", ""),
                                   rtm=bool(j.get("rtm", False)), rules=rules, teams=j.get("teams", []), notes=j.get("notes", []), path=paths, shared=shared)
     return _cfg
+
+
+def set_active(slug):
+    """Make `slug` the active auction (server-wide: it is stored in auctions/active.txt)."""
+    if slug in slugs():
+        open(os.path.join(AUCTIONS, "active.txt"), "w").write(slug + "\n"); _cfg.clear()
 
 
 def boot():

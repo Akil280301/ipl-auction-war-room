@@ -1,0 +1,30 @@
+version: 2
+models:
+  - name: stg_pool
+    columns:
+      - name: name
+        tests: [not_null, unique]
+      - name: country
+        tests: [not_null]
+      - name: base_cr
+        tests: [not_null]
+  - name: stg_squads
+    columns:
+      - name: team
+        tests:
+          - not_null
+          - accepted_values: { values: [CSK, DC, GT, KKR, LSG, MI, PBKS, RCB, RR, SRH] }
+      - name: role
+        tests: [{ accepted_values: { values: [BAT, WK, AR, BOWL] } }]
+      - name: status
+        tests: [{ accepted_values: { values: [retained, traded_in, retired] } }]
+  - name: mart_player_career
+    columns:
+      - name: player_id
+        tests: [not_null, unique]
+  - name: stg_history
+    columns:
+      - name: season
+        tests: [not_null]
+      - name: player
+        tests: [not_null]

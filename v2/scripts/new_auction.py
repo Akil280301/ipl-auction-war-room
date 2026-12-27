@@ -20,6 +20,39 @@ HEADERS = {
 }
 
 
+def create(slug, title, league="", date="TBD", venue="TBD", teams=None, purse_cr=120.0, rules=None, pool_df=None, squads_df=None, src=None, activate=False):
+    """Create auctions/<slug>/ (used by the CLI below and by the app's Setup page). Returns the folder."""
+    import pandas as pd, re
+    slug = re.sub(r"[^a-z0-9_]+", "_", slug.lower()).strip("_")
+    d = os.path.join(ROOT, "auctions", slug)
+    if not slug or os.path.exists(d): raise ValueError(f"'{slug}' is empty or already exists")
+    src = src or next(x for x in sorted(os.listdir(os.path.join(ROOT, "auctions"))) if os.path.exists(os.path.join(ROOT, "auctions", x, "auction.json")))
+    base = json.load(open(os.path.join(ROOT, "auctions", src, "auction.json")))
+    base["rules"] = {**base.get("rules", {}), **(rules or {})}
+    teams = teams or ["CSK", "DC", "GT", "KKR", "LSG", "MI", "PBKS", "RCB", "RR", "SRH"]
+    os.makedirs(d)
+    base.update(name=title, league=league, date=date, venue=venue, notes=[], teams=[dict(code=t, name=t, purse=int(purse_cr * 100), squad=0, overseas=0) for t in teams])
+    for f, h in HEADERS.items(): open(os.path.join(d, f), "w", encoding="utf-8").write(h + "\n")
+    if pool_df is not None:
+        p = pool_df.copy(); p.columns = [str(c).strip().lower() for c in p.columns]
+        for c in HEADERS["pool.csv"].split(","):
+            if c not in p: p[c] = ""
+        p["sr"] = range(1, len(p) + 1)
+        p["set_no"] = p["set_no"].replace("", 1); p["set"] = p["set"].replace("", "S1"); p["status"] = p["status"].replace("", "Capped")
+        p["injury_risk"] = p["injury_risk"].replace("", "None"); p["ashes_risk"] = p["ashes_risk"].replace("", "None")
+        p[HEADERS["pool.csv"].split(",")].to_csv(os.path.join(d, "pool.csv"), index=False)
+    if squads_df is not None:
+        q = squads_df.copy(); q.columns = [str(c).strip().lower() for c in q.columns]
+        for c in HEADERS["squads.csv"].split(","):
+            if c not in q: q[c] = "retained" if c == "status" else ""
+        q[HEADERS["squads.csv"].split(",")].to_csv(os.path.join(d, "squads.csv"), index=False)
+        for t in base["teams"]:
+            m = q[q["team"] == t["code"]]; t["squad"] = len(m); t["overseas"] = int(pd.to_numeric(m["overseas"], errors="coerce").fillna(0).sum())
+    json.dump(base, open(os.path.join(d, "auction.json"), "w"), indent=2)
+    if activate: open(os.path.join(ROOT, "auctions", "active.txt"), "w").write(slug + "\n")
+    return d
+
+
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("slug"); ap.add_argument("title")
     ap.add_argument("--date", default="TBD"); ap.add_argument("--venue", default="TBD"); ap.add_argument("--league", default="IPL")

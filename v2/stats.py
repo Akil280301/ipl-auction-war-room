@@ -273,7 +273,10 @@ def enrich(players, S, write_review=False):
         pr = profile(S, pid, p["role"])
         p.update(stat_match=how, stat_line=pr["line"], form=pr["form"], ipl_m=pr["ipl_m"], t20_m=pr["t20_m"], dom_m=pr["dom_m"],
                  vec=pr["vec"], has_stats=pr["has"], pid=pid)
-        p["rating"] = int(_clamp(p["rating_base"] + (pr["form"] or 0), 0, 100))
+        import talent
+        tl = talent.estimate(S, pid, p["role"]) if S else dict(adj=0, lines=[])
+        p["talent"] = tl
+        p["rating"] = int(_clamp(p["rating_base"] + (pr["form"] or 0) + tl["adj"], 0, 100))
         review.append(dict(pool_name=p["name"], country=p["country"], matched=pr.get("cs_name", ""), how=how, matches=pr["t20_m"]))
     if write_review and review:
         try: pd.DataFrame(review).to_csv(REVIEW, index=False)

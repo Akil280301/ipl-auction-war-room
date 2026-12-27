@@ -4,11 +4,13 @@ import html, time
 import pandas as pd, streamlit as st
 import config
 CFG = config.boot()
-import db, engine as E, stats, advisor as A, intel as I, photos, ui
+import db, engine as E, stats, advisor as A, intel as I, photos, ui, history
+try: import ml
+except ImportError: ml = None
 try: import sync
 except ImportError: sync = None
 
-st.set_page_config(page_title=f"{CFG['name']} War Room", page_icon="🏏", layout="wide", initial_sidebar_state="expanded")
+st.set_page_config(page_title="Auction War Room", page_icon="🏏", layout="wide", initial_sidebar_state="expanded")
 db.init()
 
 # ------------------------------------------------------------------ cached heavy work (this is what makes it fast)
@@ -69,7 +71,7 @@ prio = ss.get("prio", [])
 bp = A.budget_plan(W, me, tuple(prio))
 bp_top = max([r for r in bp["rows"] if r["slots"]] or bp["rows"], key=lambda r: r["budget"])
 spent_me = sum(s["price"] for s in W.sales if s["team"] == me)
-st.markdown(f'<div class="brand"><div><h1>{html.escape(CFG["name"])} · War Room</h1><small>{html.escape(CFG["date"])} · {html.escape(CFG["venue"])} · {"RTM on" if CFG["rtm"] else "no RTM"} · squad {E.MIN_SQUAD}-{E.MAX_SQUAD} · max {E.MAX_OVERSEAS} overseas</small></div>'
+st.markdown(f'<div class="brand"><div><h1>Auction War Room</h1><small><b>{html.escape(CFG["name"])}</b> · {html.escape(CFG["date"])} · {html.escape(CFG["venue"])} · {"RTM on" if CFG["rtm"] else "no RTM"} · squad {E.MIN_SQUAD}-{E.MAX_SQUAD} · max {E.MAX_OVERSEAS} overseas</small></div>'
             f'<div><span class="pill">{me} · {ui.THEME[me][3]}</span></div></div>', unsafe_allow_html=True)
 st.markdown('<div class="kpis">' + ui.kpi("Purse left", E.cr(t_me["purse"])) + ui.kpi("Squad", f'{t_me["squad"]} <small style="font-size:.7rem;color:#9aa4b2">{"must add " + str(E.MIN_SQUAD - t_me["squad"]) + f" to reach {E.MIN_SQUAD}" if t_me["squad"] < E.MIN_SQUAD else f"{E.MIN_SQUAD} met · room for " + str(E.MAX_SQUAD - t_me["squad"]) + " more"}</small>')
             + ui.kpi("Overseas", f'{t_me["overseas"]}/{E.MAX_OVERSEAS}') + ui.kpi("Spent this auction", E.cr(spent_me))
@@ -81,7 +83,7 @@ if fxd:
     if el < ui.FX_SECONDS: st.markdown(ui.fx(fxd["team"], fxd["name"], fxd["price"], fxd.get("vs", ""), el), unsafe_allow_html=True)
     else: ss.pop("fx", None)
 
-PAGES = ["🔨 Room", "🧩 Matchmaking", "🛡 Squad", "📊 Teams", "🇮🇳 Pool", "🩺 Fitness & availability", "🏟 Franchise intel", "🧠 How it works", "📜 Log"]
+PAGES = ["🔨 Room", "🧩 Matchmaking", "🛡 Squad", "📊 Teams", "🇮🇳 Pool", "🩺 Fitness & availability", "🏟 Franchise intel", "🧠 How it works", "📜 Log", "⚙ Setup"]
 page = st.radio("page", PAGES, horizontal=True, label_visibility="collapsed", key="page")
 
 
@@ -90,6 +92,15 @@ def photo_for(p):
 
 
 def money(x): return E.cr(x)
+
+
+@st.cache_data(show_spinner=False)
+def load_history(_stamp): return history.load()
+
+
+HIST = load_history(os.path.getmtime(history.PATH) if os.path.exists(history.PATH) else 0)
+HOME = CFG["rules"].get("home_country", "India")
+LG = CFG.get('league') or 'League'
 
 
 # ================================================================== AUCTION ROOM
@@ -128,9 +139,11 @@ if page == PAGES[0]:
         if p["ashes"] in ("Medium", "High"): chips += ui.chip(f"Ashes: {p['ashes']}", "warn")
         chips += ui.chip(A.proof_badge(p), "good" if A.worthy(p) else "")
         if p["dom_m"]: chips += ui.chip(f"SMAT {p['dom_m']} m")
+        from urllib.parse import quote_plus
+        chips += f'<a class="chip" href="https://www.google.com/search?q={quote_plus(p["name"] + " cricketer site:espncricinfo.com")}" target="_blank" rel="noopener">🔗 Cricinfo profile</a>'
         form = f'form {p["form"]:+d}' if p["form"] is not None else "no form data"
         st.markdown(f'<div class="card hero">{ui.avatar(p["name"], photo_for(p))}<div style="flex:1"><h2>{html.escape(p["name"])}</h2>'
-                    f'<div class="sub">{html.escape(p["country"])} · base {money(p["base"])} · IPL 2026: {p["ipl_team"] or "no team"} · {form}</div>{chips}'
+                    f'<div class="sub">{html.escape(p["country"])} · base {money(p["base"])} · {LG} last season: {p["ipl_team"] or "no team"} · {form}</div>{chips}'
                     f'<div class="sub" style="margin-top:.3rem">{html.escape(p["stat_line"] or "No 2024-26 match record found for this player in the loaded data.")}'
                     f'{(" · SMAT 26-27 (manual): " + html.escape(p["smat"])) if p["smat"] else ""}</div></div>{ui.ring(p["rating"])}</div>', unsafe_allow_html=True)
 
@@ -212,6 +225,8 @@ if page == PAGES[0]:
             st.markdown(ui.card("Coach connections", body), unsafe_allow_html=True)
         with d2:
             body = f'<div class="dl">📋 {html.escape(p["stat_line"])}</div>' if p.get("stat_line") else ""
+            body += "".join(f'<div class="dl">📐 {html.escape(l_)}</div>' for l_ in (p.get("talent") or {}).get("lines", []))
+            if (p.get("talent") or {}).get("adj"): body += f'<div class="dl sub">Rating adjusted {p["talent"]["adj"]:+d} for estimated true talent.</div>'
             body += "".join(f'<div class="dl">{"✅" if k == "good" else "⚠️" if k == "warn" else "•"} {html.escape(t)}</div>' for k, t in dos["skills"]) or '<div class="dl sub">Not enough ball-by-ball data on him to call a standout skill.</div>'
             st.markdown(ui.card("Skills that help a team", body), unsafe_allow_html=True)
         with d3:
@@ -219,6 +234,37 @@ if page == PAGES[0]:
             for c, g in dos["grounds"].items():
                 if g: body += f'<div class="lbl">At {c} home ground</div><div class="dl">{html.escape(g)}</div>'
             st.markdown(ui.card("Pitches & grounds", body), unsafe_allow_html=True)
+
+        st.markdown("#### 📚 What the market has paid before")
+        if not len(HIST): st.info("No auction history loaded yet. Open ⚙ Setup → *Auction history* and upload the past-auctions CSV (or put it at data/auction_history.csv).")
+        else:
+            h1, h2 = st.columns([1, 1.25])
+            with h1:
+                ph = history.player_history(HIST, p["name"]); body = ""
+                for r_ in ph.itertuples():
+                    body += f'<div class="dl">{r_.season} · {"<b>" + r_.team + "</b> paid " + money(int(round(r_.price_cr * 100))) if r_.sold else "unsold"}' + (f' (base {money(int(round(r_.base_cr * 100)))})' if r_.base_cr == r_.base_cr else "") + '</div>'
+                body = body or '<div class="dl sub">Not in the history file (first-time auction player, or a different spelling).</div>'
+                est = history.estimate(HIST, p["base"] / 100, p["role"], bool(p["overseas"]), HOME)
+                if est:
+                    bt = history.backtest(HIST, HOME)
+                    body += (f'<div class="lbl" style="margin-top:.6rem">Price anchor from {est["n"]} comparable past buys</div><div class="big">{money(E.r5(est["price"] * 100))}</div>'
+                             f'<div class="lbl">middle half of comparable sales: {money(E.r5(est["low"] * 100))} - {money(E.r5(est["high"] * 100))} (same base-price band and type, recent auctions count more)</div>')
+                    if bt: body += f'<div class="lbl" style="margin-top:.3rem">Backtest on {bt["season"]}: typical miss ₹{bt["mae_comps"]:.2f} Cr vs ₹{bt["mae_naive"]:.2f} Cr for a naive rule - {"better" if bt["better"] else "NOT better, treat as a rough guide only"}.</div>'
+                    body += '<div class="lbl">History knows prices, not performance: use it as a market anchor next to the model value.</div>'
+                st.markdown(ui.card(f"{p['name']} - auction history", body), unsafe_allow_html=True)
+                ct = history.comps_table(HIST, p["base"] / 100, p["role"], bool(p["overseas"]), HOME)
+                if len(ct): st.dataframe(ct.rename(columns={"base_cr": "base (Cr)", "price_cr": "paid (Cr)"}), hide_index=True, width="stretch")
+            with h2:
+                rows_ = []
+                for t_ in [me] + [r["team"] for r in stp["rivals"][:4] if r["team"] != me]:
+                    hb = history.team_habits(HIST, t_, p["role"], 6, HOME)
+                    if hb: rows_.append({"Team": t_ + (" (you)" if t_ == me else ""), f"{p['role']} buys (6 auctions)": hb["buys"], "Median price ÷ base": hb["avg_mult"], "Avg paid (Cr)": hb["avg_price"],
+                                         "Biggest": f'{hb["biggest"][0]} {hb["biggest"][1]} ({hb["biggest"][2]:.1f} Cr)' if hb["biggest"] else "", "Spend on overseas": hb["overseas_share"] * 100 if hb["overseas_share"] is not None else None})
+                st.markdown('<div class="lbl">How the teams in the room have bought this type of player</div>', unsafe_allow_html=True)
+                if rows_: st.dataframe(pd.DataFrame(rows_), hide_index=True, width="stretch", column_config={"Median price ÷ base": st.column_config.NumberColumn(format="%.1f×"), "Avg paid (Cr)": st.column_config.NumberColumn(format="%.2f"),
+                                       "Spend on overseas": st.column_config.ProgressColumn("Spend on overseas %", min_value=0, max_value=100, format="%d")})
+                else: st.caption("These teams have no recorded buys in the history file.")
+                st.caption(f"History covers {HIST['season'].min()}-{HIST['season'].max()} · {int(HIST['sold'].sum()):,} sales.")
         g3, g4 = st.columns(2)
         with g3:
             kind = "stop" if stp["stance"].startswith("LET") else "stretch" if stp["stance"].startswith("FIGHT") else "go"
@@ -236,10 +282,30 @@ if page == PAGES[0]:
             pb = [c for c in A.cover(W, p) if E.can_take(teams[me], c)][:3]
             body += '<div class="lbl" style="margin-top:.6rem">Plan B if you lose him</div>' + ("".join(ui.chip(f'{c["name"]} · {c["rating"]} · {money(c["base"])}') for c in pb) or "—")
             st.markdown(ui.card("🪑 Do I have a spot for him?", body), unsafe_allow_html=True)
+            if ml and fits[me]["can"]:
+                try:
+                    purpose, ptone, preasons = ml.bid_purpose(W, p, me, fits[me]); xi = ml.xi_impact(W, p, me)
+                    xb = f'<div class="verdict {ptone}" style="margin:.1rem 0 .5rem">{html.escape(purpose)}</div>' + "".join(f'<div class="dl">• {html.escape(r_)}</div>' for r_ in preasons)
+                    xb += f'<div class="lbl" style="margin-top:.5rem">Best XI strength {xi["xi_before"]:.0f} → {xi["xi_after"]:.0f} with him</div>'
+                    xb += '<div class="lbl">Squad strength is estimated from games played and form; XI rules: 1+ keeper, 3+ batters, 5+ bowling options, max 4 overseas.</div>'
+                    st.markdown(ui.card("🧮 Playing-XI impact (optimiser)", xb), unsafe_allow_html=True)
+                except Exception as e_: st.caption(f"XI model unavailable: {e_}")
+            if ml and fits[me]["can"]:
+                try:
+                    stop_ = plan["walk"] if plan else fits[me]["ceiling"]; sm = ml.simulate_auction(fits, p, me, stop_)
+                    if sm:
+                        sb = (f'<div class="verdict {"go" if sm["win"] >= .6 else "stretch" if sm["win"] >= .3 else "stop"}" style="margin:.1rem 0 .5rem">Win chance at your stop limit {money(stop_)}: {sm["win"]:.0%}</div>'
+                              f'<div class="dl">• Without you he sells for about <b>{money(E.r5(sm["p50"]))}</b> (80% range {money(E.r5(sm["p10"]))} - {money(E.r5(sm["p90"]))}).</div>'
+                              + (f'<div class="dl">• If you win, expect to pay about <b>{money(E.r5(sm["exp_price_if_win"]))}</b>.</div>' if sm["exp_price_if_win"] else "")
+                              + f'<div class="dl">• If you stop, likeliest buyers: {", ".join(f"{t} {pr:.0%}" for t, pr in sm["rivals"][:3])}.</div>'
+                              + '<div class="lbl" style="margin-top:.5rem">Win chance if you stop at</div>' + "".join(ui.chip(f"{money(s_)} → {pr_:.0%}") for s_, pr_ in sm["curve"])
+                              + f'<div class="lbl" style="margin-top:.4rem">{sm["n"]:,} simulated auctions; each rival\'s private valuation varies ±{sm["sigma"]:.0%} around its model ceiling (an assumption).</div>')
+                        st.markdown(ui.card("🎲 Auction simulation", sb), unsafe_allow_html=True)
+                except Exception as e_: st.caption(f"Simulation unavailable: {e_}")
             chk = []
             if p["inj"] in ("Medium", "High") or p["ashes"] in ("Medium", "High"): chk.append("Availability risk - confirm before paying a premium.")
             if pred["unsold_risk"] if "unsold_risk" in pred else False: chk.append("Could go UNSOLD - he may return in the accelerated round at base.")
-            if p["overseas"]: chk.append((f'Overseas fee cap {money(E.OVERSEAS_CAP)}; ' if E.OVERSEAS_CAP else '') + f'you have {E.MAX_OVERSEAS - teams[me]["overseas"]} overseas slot(s) left.')
+            if p["overseas"]: chk.append((f'Overseas fee cap {money(E.OVERSEAS_CAP)}: you may bid higher, but everything above it goes to the board and is still taken from your purse - dead money; ' if E.OVERSEAS_CAP else '') + f'you have {E.MAX_OVERSEAS - teams[me]["overseas"]} overseas slot(s) left.')
             if rc and rc["proven"] and rc["team"] != me: chk.append(f'{rc["team"]} released a proven player - ask why before paying up (inferred reasons are in the Release tab).')
             nset = [x for x in pending if x["role"] == p["role"] and x["overseas"] == p["overseas"] and x["id"] > pid and x["rating"] >= p["rating"] - 3][:3]
             if nset: chk.append("Similar later in the order: " + ", ".join(f'{x["name"]} (set {x["set_name"]})' for x in nset) + " - you can wait.")
@@ -278,11 +344,13 @@ if page == PAGES[0]:
         errs = E.validate(teams[buyer], p, price, strict)
         for e in errs: st.error("⛔ " + e)
         if not errs: st.success(f"✅ Legal: {buyer} → {money(teams[buyer]['purse'] - price)} left after this buy")
+        _fee, _bcci = E.split_fee(p, price)
+        if _bcci: st.warning(f"Above the overseas fee cap: the player is paid {money(_fee)}, **{money(_bcci)} goes to the BCCI**, and {buyer}'s purse is still charged the full {money(price)}.")
         why_txt = st.text_area("Reason for this buy (editable, saved to the log)", key=f"why_{pid}_{buyer}", value=" ".join(A.explain(W, p, buyer)[0]))
         b1, b2 = st.columns(2)
         if b1.button("🔨 SOLD", disabled=bool(errs), type="primary"):
             fv = E.fair_value(p)
-            ss["fx"] = dict(team=buyer, name=p["name"], price=price, ts=time.time(), vs=f"{price / fv:.2f}× model fair value ({money(E.r5(fv))})")
+            ss["fx"] = dict(team=buyer, name=p["name"], price=price, ts=time.time(), vs=f"{price / fv:.2f}× model fair value ({money(E.r5(fv))})" + (f" · {money(E.split_fee(p, price)[1])} to BCCI" if E.split_fee(p, price)[1] else ""))
             ss["last_pid"] = pid; ss.pop("pid", None)          # auto-advance to the next lot in auction order
             db.record_sale(pid, buyer, price, strict, why_txt); st.rerun()
         if b2.button("Unsold"): ss["last_pid"] = pid; ss.pop("pid", None); db.mark_unsold(pid); st.rerun()
@@ -341,7 +409,7 @@ elif page == PAGES[3]:
     st.caption("Need blends the role count gap (50%), proven-depth gap (30%) and injury-prone incumbents (20%). It recalculates after every sale.")
     code = st.selectbox("Squad of", list(teams), index=list(teams).index(me), key="sq_team")
     sq = [r for r in W.squad[code]]
-    df = pd.DataFrame([{"id": r["id"], "Name": r["name"], "Role": r["role"], "Overseas": bool(r["overseas"]), "IPL m (24-26)": r["ipl_m"], "T20 m": r["t20_m"], "SMAT m": r["dom_m"],
+    df = pd.DataFrame([{"id": r["id"], "Name": r["name"], "Role": r["role"], "Overseas": bool(r["overseas"]), "League m (recent)": r["ipl_m"], "T20 m": r["t20_m"], "SMAT m": r["dom_m"],
                         "Record": A.proof_badge(r), "Injury-prone": bool(r["fragile"]), "Note": r["note"] or r["source"]} for r in sq])
     if df.empty: st.info(f"{code} has no players in its squad yet.")
     view = df.drop(columns="id") if not df.empty else df
@@ -405,7 +473,7 @@ elif page == PAGES[6]:
 # ================================================================== HOW IT WORKS
 elif page == PAGES[7]:
     st.subheader("How it works")
-    st.markdown("This is a practice room for the IPL auction. You play one franchise, the app plays the other nine, and after every sale it recalculates what each team needs and can afford. **It never decides for you - it shows you where the money and the competition are.**")
+    st.markdown("This is a practice and decision room for a franchise player auction (the loaded auction is named at the top of the page). You play one franchise, the app plays the other nine, and after every sale it recalculates what each team needs and can afford. **It never decides for you - it shows you where the money and the competition are.**")
     st.markdown("### Quick start (5 steps)")
     st.markdown("""
 1. **Pick your team** in the left bar (top box). The whole app turns into that team's colours.
@@ -438,11 +506,11 @@ elif page == PAGES[7]:
 """)
     st.markdown("### How the backend works (plain version)")
     st.markdown(f"""
-1. **Data in:** player lists, squads, purses and releases come from small CSV files in the auction's folder. Match statistics come from **Cricsheet**, a free archive of ball-by-ball scorecards (IPL, T20 internationals, Syed Mushtaq Ali and other leagues). A script (`build_stats.py`) turns those into one summary file.
+1. **Data in:** player lists, squads, purses and releases come from small CSV files in the auction's folder. Match statistics come from **Cricsheet**, a free archive of ball-by-ball scorecards (franchise leagues, T20 internationals, domestic T20). A script (`build_stats.py`) turns those into one summary file.
 2. **Matching:** each auction player's name is matched to the stats file (name fixes go in `name_overrides.csv`). Players with no match simply show less detail.
 3. **Database:** every sale you enter is saved in a small SQLite database file, so purses and squads survive a refresh. Reset wipes it back to the starting position and numbering restarts at #1.
 4. **Recalculate after every sale:** the app rebuilds each team's needs, purse and ceilings, and the price level from the sales so far.
-5. **Rules, not a crystal ball:** the tips come from transparent rules and comparisons - for example "find players with a similar style" (a similarity score on batting and bowling numbers) and "how short is this team in this role". The app does **not** learn from past auctions, and the Fit score is an index, not the probability that a team wins the player.
+5. **Rules, not a crystal ball:** the tips come from transparent rules and comparisons - for example "find players with a similar style" (a similarity score on batting and bowling numbers) and "how short is this team in this role". The app does **not** learn from past auctions, and the Fit score is an index, not the probability that a team wins the player. Three extra methods run behind the Room page: (a) **true-talent estimates** - a statistical shrinkage method that stops a hot 40-ball record from being over-trusted; (b) a **playing-XI optimiser** that picks each team's best eleven under the rules and shows whether a buy would actually play; (c) an **auction simulation** that replays the bidding thousands of times to give your chance of winning at each stop limit. Under the player, **past auction history** shows what comparable players cost and how each team in the room has bought that type before.
 6. **Coach and pitch facts:** some come from named news reports (labelled *sourced*), some from general knowledge (labelled *verify*). Always double-check before relying on them. Bowling speed is not available in open data.
 """)
     st.markdown("**Fit score weights** - " + ", ".join(f"{k} {v:.0%}" for k, v in A.W_FIT.items()))
@@ -452,7 +520,7 @@ elif page == PAGES[7]:
 - Cricsheet has only part of the domestic matches, so some uncapped players have thin or no data.
 - Team and ground records cover roughly 2024 onwards in the files you built, so older shared-team history relies on the staff history file.
 - Photos come from Wikimedia where available; put any URL in `data/player_images.csv` to override.
-- The IPL does not publish why a player was released; reasons shown are inferred and labelled so.
+- Leagues rarely publish why a player was released; reasons shown are inferred and labelled so.
 """)
     for n in CFG["notes"][1:]: st.markdown("- **Late change:** " + n)
     if S:
@@ -460,7 +528,7 @@ elif page == PAGES[7]:
         st.caption(f"{len(un)} pool players have no record in the loaded data. Fix names in data/name_overrides.csv; see data/stats_match_review.csv.")
 
 # ================================================================== LOG
-else:
+elif page == PAGES[8]:
     log = db.sales_log()
     if log.empty: st.write("No sales yet.")
     else:
@@ -468,6 +536,64 @@ else:
         spend["Spent (Cr)"] = spend["sum"] / 100
         st.dataframe(spend[["team", "count", "Spent (Cr)"]].rename(columns={"team": "Team", "count": "Players bought"}), hide_index=True, width="stretch")
         log = log.sort_values("id").reset_index(drop=True); log.insert(0, "#", range(1, len(log) + 1)); log = log.drop(columns="id").iloc[::-1]
-        log["price"] = log["price"].map(E.cr); st.dataframe(log, hide_index=True, width="stretch")
+        log["To BCCI"] = [E.cr(E.split_fee({"overseas": o}, pr)[1]) if E.split_fee({"overseas": o}, pr)[1] else "" for o, pr in zip(log["overseas"], log["price"])]
+        log = log.drop(columns="overseas"); log = log.rename(columns={"price": "price (purse charged)"})
+        log["price (purse charged)"] = log["price (purse charged)"].map(E.cr); st.dataframe(log, hide_index=True, width="stretch")
+        if ml:
+            tf = ml.training_frame(W)
+            if len(tf): st.download_button("⬇ Export sales as training data (CSV)", tf.to_csv(index=False), "training_sales.csv", help="Features + price for every recorded sale. Append real auctions, save as data/training_sales.csv, then train with python scripts/train_price_model.py.")
         if st.button("↩ Undo last sale"):
             u = db.undo_last(); ss.pop("fx", None); st.toast(f"Reverted {u['name']}"); st.rerun()
+
+
+# ================================================================== SETUP
+else:
+    import json as _json, scripts.new_auction as NA
+    st.subheader("Auction setup")
+    st.caption("Load another auction (mega auction, another league, a friends' mock) without touching code. Each auction is a folder in auctions/ with its own rules, teams, players and sales log.")
+    names = {s_: _json.load(open(os.path.join(config.AUCTIONS, s_, "auction.json"), encoding="utf-8")).get("name", s_) for s_ in config.slugs()}
+    pick = st.selectbox("Active auction", list(names), index=list(names).index(CFG["slug"]), format_func=lambda s_: names[s_])
+    if pick != CFG["slug"] and st.button("Switch to this auction"):
+        config.set_active(pick); st.cache_resource.clear(); ss.pop("pid", None); ss["last_pid"] = 0; st.rerun()
+    st.info("Switching changes the auction for everyone using this server (it is saved in auctions/active.txt).")
+    st.markdown("#### Auction history (all past auctions)")
+    cur = history.load(); st.caption(f"Loaded: {len(cur):,} rows, seasons {cur['season'].min()}-{cur['season'].max()}" if len(cur) else "Nothing loaded yet.")
+    hups = st.file_uploader("Upload the auction-history CSV file(s). You can select all seasons at once (the Kaggle files have one file per year: the year in the file name is used as the season). Uploading later only adds or replaces the seasons it contains.", type="csv", accept_multiple_files=True, key="histup")
+    if hups:
+        items_ = [(f_.name, pd.read_csv(f_)) for f_ in hups]; det = history.detect(items_[0][1]); mp = {}
+        with st.expander("Column detection - open only if the preview below looks wrong"):
+            opts = [None] + list(items_[0][1].columns); cols_ = st.columns(4)
+            for i_, f_ in enumerate(history.SYN): mp[f_] = cols_[i_ % 4].selectbox(f_, opts, index=opts.index(det[f_]) if det[f_] in opts else 0, key="hm_" + f_)
+        unit_ = st.selectbox("Money unit in the price columns (auto reads rupees, lakh, crore and $ from the column name)", ["auto", "cr", "lakh", "rupees", "usd"])
+        usd_ = st.number_input("Rupees per US dollar (only used for files priced in $)", 40.0, 100.0, 54.0, 0.5)
+        try:
+            new_, rep_ = history.import_files(items_, {k_: v_ for k_, v_ in mp.items() if v_ != det.get(k_)}, unit_, HOME, usd_)
+            st.write(f"Preview: {len(new_):,} rows, seasons {new_['season'].min()}-{new_['season'].max()}."); st.dataframe(rep_, hide_index=True); st.dataframe(new_.head(8), hide_index=True)
+            if st.button("Merge into history", type="primary"):
+                history.save(history.merge(cur, new_)); st.cache_data.clear(); st.success("History updated."); time.sleep(1); st.rerun()
+        except ValueError as e_: st.error(str(e_))
+    st.markdown("#### Create a new auction")
+    with st.form("newauc"):
+        c1, c2, c3 = st.columns(3)
+        title = c1.text_input("Auction name", placeholder="e.g. Mega Auction 2028"); league = c2.text_input("League / event", placeholder="e.g. IPL, BBL, my friends' league")
+        date_ = c3.text_input("Date", "TBD"); venue_ = c1.text_input("Venue", "TBD"); tcodes = c2.text_input("Team codes (comma separated)", "CSK, DC, GT, KKR, LSG, MI, PBKS, RCB, RR, SRH")
+        purse = c3.number_input("Starting purse per team (₹ Cr)", 1.0, 1000.0, 120.0, 0.5)
+        r1, r2, r3, r4 = st.columns(4)
+        mn = r1.number_input("Min squad", 1, 60, 18); mx = r2.number_input("Max squad", 1, 60, 25); ov = r3.number_input("Max overseas", 0, 30, 8); home = r4.text_input("Home country", "India")
+        r5, r6, r7 = st.columns(3)
+        cap = r5.number_input("Overseas fee cap (₹ Cr, 0 = none)", 0.0, 100.0, 18.0, 0.5, help="Bids above this are allowed; the excess goes to the board but still leaves the buyer's purse."); mb = r6.number_input("Minimum base (₹ Cr)", 0.05, 5.0, 0.30, 0.05); tk = r7.number_input("Bid step (₹ Cr)", 0.01, 1.0, 0.05, 0.01)
+        pool_up = st.file_uploader("Player pool CSV (required: name, country, role, base_cr; optional: age, status, style, rating, set)", type="csv")
+        sq_up = st.file_uploader("Retained squads CSV (optional: team, name, role, overseas, status)", type="csv")
+        ok = st.form_submit_button("Create auction", type="primary")
+    if ok:
+        try:
+            pdf = pd.read_csv(pool_up) if pool_up else None
+            if pdf is not None:
+                miss = {"name", "country", "role", "base_cr"} - {str(c_).strip().lower() for c_ in pdf.columns}
+                if miss: raise ValueError(f"Pool CSV is missing: {', '.join(sorted(miss))}")
+            codes = [t.strip().upper() for t in tcodes.split(",") if t.strip()]
+            rules = dict(min_squad=int(mn), max_squad=int(mx), max_overseas=int(ov), home_country=home, overseas_fee_cap=(int(cap * 100) or None), min_base=int(round(mb * 100)), tick=int(round(tk * 100)),
+                         base_size=int(min(mx, max(mn, round((mn + mx) / 2)))))
+            d_ = NA.create(title or "New auction", title or "New auction", league, date_, venue_, codes, purse, rules, pdf, pd.read_csv(sq_up) if sq_up else None)
+            config.set_active(os.path.basename(d_)); st.cache_resource.clear(); st.success(f"Created and activated {os.path.basename(d_)}. Reloading..."); time.sleep(1); st.rerun()
+        except Exception as e_: st.error(str(e_))

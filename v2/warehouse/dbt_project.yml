@@ -1,0 +1,12 @@
+name: auction_warehouse
+version: "1.0"
+profile: auction
+model-paths: ["models"]
+test-paths: ["tests"]
+vars:
+  data_dir: "data"
+  auction_dir: "auctions/ipl_2027_mini"
+models:
+  auction_warehouse:
+    staging: { +materialized: view }
+    marts: { +materialized: table }

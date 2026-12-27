@@ -93,7 +93,7 @@ def load_players(df):
         for _, r in df.iterrows():
             base = int(round(float(r["base_cr"]) * 100))
             rating = int(r["rating"]) if "rating" in df and pd.notna(r.get("rating")) else _rating(base)
-            ov = int(str(r["country"]).strip().lower() != "india")   # Associate nations count as overseas
+            ov = int(str(r["country"]).strip().lower() != str(config.get()["rules"].get("home_country", "India")).strip().lower())   # Associate nations count as overseas
             g = lambda k, dflt="": r[k] if k in df.columns and pd.notna(r[k]) else dflt
             n += c.execute("INSERT OR IGNORE INTO players(name,country,role,overseas,base,set_name,rating,age,cu,ipl_team,smat,style,inj,ashes,avail_note,avail_basis) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (r["name"], r["country"], _role(r["role"]), ov, base, g("set"), rating, g("age", None), g("status"), g("ipl2026_team"), g("smat"), g("style"), g("injury_risk", "None"), g("ashes_risk", "None"), g("avail_note"), g("avail_basis"))).rowcount
@@ -131,7 +131,7 @@ def undo_last():
 def sales_log():
     with conn() as c:
         return pd.DataFrame([dict(r) for r in c.execute(
-            "SELECT s.id,p.name,p.role,p.country,s.team,s.price,s.reason,s.ts FROM sales s JOIN players p ON p.id=s.player_id ORDER BY s.id DESC")])
+            "SELECT s.id,p.name,p.role,p.country,p.overseas,s.team,s.price,s.reason,s.ts FROM sales s JOIN players p ON p.id=s.player_id ORDER BY s.id DESC")])
 
 def set_fragile(sid, flag):
     with conn() as c: c.execute("UPDATE squad SET fragile=? WHERE id=?", (int(flag), sid))
